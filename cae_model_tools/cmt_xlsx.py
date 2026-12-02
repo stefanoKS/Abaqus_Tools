@@ -67,15 +67,23 @@ def _column_name(index):
     return letters
 
 
-def _sheet(book, number, rows):
+def _sheet(book, number, rows, widths=()):
     with book.open("xl/worksheets/sheet%d.xml" % number, "w") as stream:
-        stream.write(('<worksheet xmlns="%s"><sheetData>' % _MAIN).encode())
+        stream.write(('<worksheet xmlns="%s">' % _MAIN).encode())
+        if widths:
+            stream.write(b'<cols>')
+            for i, width in enumerate(widths, 1):
+                stream.write(('<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i, i, width)).encode())
+            stream.write(b'</cols>')
+        stream.write(b'<sheetData>')
         count = 0
         for count, row in enumerate(rows, 1):
             if count > 1048576:
                 raise ValueError("Too many samples for one Excel sheet. Increase the X interval.")
             cells = []
             for index, value in enumerate(row, 1):
+                if value is None:
+                    continue
                 ref = _column_name(index) + str(count)
                 if isinstance(value, str):
                     cells.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' %
@@ -116,9 +124,11 @@ def write_workbook(filename, header, rows, metadata, transpose=False):
                 count = len(samples)
                 if count > 16383:
                     raise ValueError("Transposed output exceeds 16,383 samples. Use rows or increase the X interval.")
-                _sheet(book, 1, zip(header, *samples))
+                _sheet(book, 1, zip(header, *samples), [min(100, max(len(h) for h in header)+2)])
             else:
-                count = _sheet(book, 1, chain([header], rows)) - 1
+                if len(header) > 16384:
+                    raise ValueError("The column layout fits up to 8,192 X/Y pairs. Select fewer sets or use stacked rows.")
+                count = _sheet(book, 1, chain([header], rows), [min(100, max(12, len(h)+2)) for h in header]) - 1
             if not count:
                 raise ValueError("The curve crosses no multiples of this X interval. Use a smaller interval.")
             _sheet(book, 2, metadata)

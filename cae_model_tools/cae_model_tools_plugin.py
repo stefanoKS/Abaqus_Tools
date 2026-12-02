@@ -263,6 +263,7 @@ class ResultForm(AFXForm):
         self.invert_x = AFXBoolKeyword(cmd, "invertX", AFXBoolKeyword.TRUE_FALSE, True, False)
         self.invert_y = AFXBoolKeyword(cmd, "invertY", AFXBoolKeyword.TRUE_FALSE, True, False)
         if self.export:
+            self.group_sets = AFXBoolKeyword(cmd, "groupSets", AFXBoolKeyword.TRUE_FALSE, True, True)
             self.transpose = AFXBoolKeyword(cmd, "transpose", AFXBoolKeyword.TRUE_FALSE, True, False)
             self.interval = AFXFloatKeyword(cmd, "interval", True, 1.0)
             self.filename = AFXStringKeyword(cmd, "filename", True)
@@ -319,6 +320,7 @@ class ResultForm(AFXForm):
         FXLabel(dlg, "Combined uses unique nodes: mean U/UR and total RF/RM.")
         if self.export:
             AFXTextField(dlg, 12, "X interval (model units)", self.interval, 0)
+            FXCheckButton(dlg, "Group X/Y columns by node set", self.group_sets, 0)
             FXCheckButton(dlg, "Transpose samples (one sample per column)", self.transpose, 0)
             FXLabel(dlg, "X interval uses the selected units: model length for U, radians for UR,")
             FXLabel(dlg, "model force for RF, and force times length for RM.")

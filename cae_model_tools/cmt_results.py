@@ -1,6 +1,7 @@
 """Abaqus Visualization kernel commands for nodal field-output curves."""
 import math
 import os
+from itertools import zip_longest
 
 from abaqus import session
 from abaqusConstants import DOUBLE_PRECISION, NODAL, TIME
@@ -158,7 +159,7 @@ def plot_ur(odbName, stepName, nodeSet, xComponent, yComponent, xFrame=GLOBAL_FR
 
 def export_ur(odbName, stepName, nodeSet, xComponent, yComponent, interval, filename,
               xFrame=GLOBAL_FRAME, yFrame=GLOBAL_FRAME, mode=PER_SET,
-              invertX=False, invertY=False, transpose=False):
+              invertX=False, invertY=False, transpose=False, groupSets=True):
     if not math.isfinite(interval) or interval <= 0:
         raise ValueError("X interval must be positive and finite.")
     curves = _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode,
@@ -169,16 +170,34 @@ def export_ur(odbName, stepName, nodeSet, xComponent, yComponent, interval, file
             ("Y", header[1]), ("X interval (model units)", interval)]
     meta.extend(("Node set", s) for s in names)
 
-    def rows():
-        for selection, points in curves.items():
-            source = ", ".join(names) if mode == COMBINED else selection
-            if len(source) > 32767:
-                source = "Combined (%d sets; see Selection sheet)" % len(names)
-            count = 0
-            for sample in grid_rows(points, interval):
-                count += 1
-                yield sample + (source,)
-            meta.extend([("Curve", selection), ("Paired field frames", len(points)), ("Samples", count)])
+    def samples(selection):
+        points = curves[selection]
+        count = 0
+        for sample in grid_rows(points, interval):
+            count += 1
+            yield sample
+        meta.extend([("Curve", selection), ("Paired field frames", len(points)), ("Samples", count)])
 
-    path, count = write_workbook(filename, header, rows(), meta, transpose=transpose)
-    print("Exported %d sampled rows to %s" % (count, path))
+    def source_label(selection):
+        source = ", ".join(names) if mode == COMBINED else selection
+        return source if len(source) <= 32750 else selection + " (see Selection sheet)"
+
+    def stacked_rows():
+        for selection in curves:
+            source = source_label(selection)
+            for sample in samples(selection):
+                yield sample + (source,)
+
+    def paired_rows():
+        # Keep each curve in acquisition order, including holds and repeated crossings.
+        for row in zip_longest(*(samples(s) for s in curves), fillvalue=(None, None)):
+            yield tuple(value for sample in row for value in sample[:2])
+
+    if groupSets:
+        fields = (("-" if invertX else "") + xComponent, ("-" if invertY else "") + yComponent)
+        header = tuple("%s | %s" % (field, source_label(s)) for s in curves for field in fields)
+        rows = paired_rows()
+    else:
+        rows = stacked_rows()
+    path, count = write_workbook(filename, header, rows, meta, transpose=transpose)
+    print("Exported %d sample rows (%d curves) to %s" % (count, len(curves), path))
