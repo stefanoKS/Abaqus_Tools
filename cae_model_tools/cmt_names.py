@@ -1,8 +1,17 @@
-"""Numbered assembly set names shared by the GUI and kernel."""
+"""Model and result selections shared by the GUI and kernel."""
 import re
 
+KEEP_CURRENT = "Keep current"
+PART_TYPES = {"Deformable": "DEFORMABLE_BODY", "Discrete rigid": "DISCRETE_RIGID_SURFACE",
+              "Eulerian": "EULERIAN"}
+PART_SPACES = {"3D": "THREE_D", "2D planar": "TWO_D_PLANAR", "Axisymmetric": "AXISYMMETRIC"}
+
 AUTO_RAMP = "<Create smooth ramp>"
+NO_SET = "<Leave region unassigned>"
+NO_CSYS = "<No CSYS link>"
 MOTION_STEPS = ("StaticStep", "ImplicitDynamicsStep", "ExplicitDynamicsStep")
+RESULT_COMPONENTS = tuple(family + str(axis) for family in ("U", "UR", "RF", "RM")
+                          for axis in (1, 2, 3))
 
 
 def numbered_sets(names):
@@ -13,3 +22,50 @@ def numbered_sets(names):
             group, number = match.groups()
             groups.setdefault(group, {}).setdefault(int(number), []).append(name)
     return groups
+
+
+def _station(name):
+    match = re.fullmatch(r"(.+)_(\d+)", name)
+    return (match[1] + "_{n}", int(match[2])) if match else None
+
+
+def bc_link_choices(model):
+    """Build display choices and their exact targets in both GUI and kernel."""
+    assembly = model.rootAssembly
+    sets, systems = {}, {}
+
+    def add_series(options, scope, station, target):
+        if station:
+            pattern, index = station
+            slots = options.setdefault("Numbered / " + scope + pattern, {})
+            slots.setdefault(index, []).append(target)
+
+    for name in assembly.sets.keys():
+        sets["Shared / " + name] = {None: [name]}
+        add_series(sets, "", _station(name), name)
+
+    def add_systems(owner, instance_name, datums, part_name=None):
+        scope = "Instance / " if instance_name else "Assembly / "
+        part_station = _station(part_name) if part_name else None
+        for key in datums.keys():
+            if type(datums[key]).__name__.removesuffix("Proxy") != "DatumCsys":
+                continue
+            name = owner.featuresById[key].name
+            target = (instance_name, key)
+            systems["Shared / " + scope + (instance_name + " / " if instance_name else "") + name] = {None: [target]}
+            station = _station(name)
+            if part_station:
+                # Additional imported frames append _2, _3, ... AFTER the station number.
+                extra = re.fullmatch(re.escape("CSYS_" + part_name) + r"(_\d+)?", name)
+                if extra:
+                    pattern, index = part_station
+                    station = ("CSYS_" + pattern + (extra[1] or ""), index)
+            add_series(systems, scope, station, target)
+
+    add_systems(assembly, "", assembly.datums)
+    for instance_name in assembly.instances.keys():
+        inst = assembly.instances[instance_name]
+        part_name = getattr(inst, "partName", None)
+        if part_name and part_name in model.parts:
+            add_systems(model.parts[part_name], instance_name, inst.datums, part_name)
+    return sets, systems

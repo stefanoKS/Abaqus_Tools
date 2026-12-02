@@ -2,26 +2,43 @@
 import os
 
 from abaqusGui import (AFXBoolKeyword, AFXComboBox, AFXDataDialog, AFXFloatKeyword,
+                       AFXFileSelectorDialog, AFXSELECTFILE_ANY,
                        AFXForm, AFXGuiCommand, AFXIntKeyword, AFXStringKeyword,
                        AFXTextField, AFXToolButton, AFXToolboxGroup, FXCheckButton, FXLabel,
-                       afxCreateIcon, getAFXApp, getCurrentContext, setSwitchModuleHook)
-from kernelAccess import mdb
+                       FXScrollWindow, FXVerticalFrame, LAYOUT_FILL_X, LAYOUT_FIX_HEIGHT,
+                       afxCreateIcon, getAFXApp, getCurrentContext, setSwitchModuleHook,
+                       showAFXErrorDialog)
+from kernelAccess import mdb, session
+from abaqusGui import (AFXObjectKeyword, FXButton, FXHorizontalFrame, FXMAPFUNC, MKUINT, SEL_COMMAND)
+from abaqusConstants import TIME
 
-from cmt_names import AUTO_RAMP, MOTION_STEPS, numbered_sets
+from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, RESULT_COMPONENTS, bc_link_choices, numbered_sets
+from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
+import base64
+import json
+import zlib
 
 
 TOOLS = (
     ("implicit_steps", "Generate Implicit Steps", ("Assembly",)),
     ("explicit_steps", "Generate Explicit Steps", ("Assembly",)),
+    ("create_rp", "Create Part Reference Point", ("Part",)),
     ("rename_rp", "Rename Part Reference Point", ("Part",)),
+    ("edit_parts", "Edit Multiple Parts", ("Part",)),
     ("create_job", "Create Model Job", ("Assembly",)),
     ("mesh_all", "Mesh All Parts", ("Part", "Assembly")),
+    ("empty_sets", "Create Numbered Empty Sets", ("Assembly",)),
+    ("empty_bcs", "Create Numbered Blank BCs", ("Load",)),
     ("clip_bcs", "Move Clips to Targets", ("Assembly",)),
+    ("friction_properties", "Create Friction Properties", ("Interaction",)),
+    ("library_sections", "Import Materials and Solid Sections", ("Property",)),
+    ("plot_ur", "Plot Motion and Reactions", ("Visualization",)),
+    ("export_ur", "Export Motion and Reactions to Excel", ("Visualization",)),
 )
 
 
-def dropdown(dialog, label, keyword, choices, preferred):
-    box = AFXComboBox(dialog, 24, min(8, max(1, len(choices))), label, keyword, 0)
+def dropdown(dialog, label, keyword, choices, preferred, width=24):
+    box = AFXComboBox(dialog, width, min(8, max(1, len(choices))), label, keyword, 0)
     for value in choices:
         box.appendItem(value)
     keyword.setValue(preferred if preferred in choices else next(iter(choices), ""))
@@ -34,8 +51,18 @@ class ToolForm(AFXForm):
         self.label = label
         cmd = AFXGuiCommand(self, method, "cmt_kernel")
         self.model = AFXStringKeyword(cmd, "modelName", True)
-        if method in ("implicit_steps", "explicit_steps"):
+        if method in ("implicit_steps", "explicit_steps", "empty_sets", "empty_bcs"):
             self.count = AFXIntKeyword(cmd, "count", True, 1)
+        if method in ("empty_sets", "empty_bcs"):
+            default_name = "WS_BASE" if method == "empty_sets" else "WS_BC"
+            self.base = AFXStringKeyword(cmd, "baseName", True, default_name)
+        if method == "empty_sets":
+            self.link_rps = AFXBoolKeyword(cmd, "linkRPs", AFXBoolKeyword.TRUE_FALSE, True, False)
+        if method == "empty_bcs":
+            self.step = AFXStringKeyword(cmd, "stepName", True)
+            self.set_link = AFXStringKeyword(cmd, "setLink", True, NO_SET)
+            self.csys_link = AFXStringKeyword(cmd, "csysLink", True, NO_CSYS)
+            self.fill_links = AFXBoolKeyword(cmd, "fillExisting", AFXBoolKeyword.TRUE_FALSE, True, False)
         if method == "explicit_steps":
             self.increment = AFXFloatKeyword(cmd, "target", True, 1e-5)
         if method == "mesh_all":
@@ -54,14 +81,34 @@ class ToolForm(AFXForm):
         self.setModal(True)
         dlg = AFXDataDialog(self, self.label, AFXDataDialog.OK | AFXDataDialog.CANCEL)
         FXLabel(dlg, "Model: " + name)
+        if self.method in ("empty_sets", "empty_bcs"):
+            AFXTextField(dlg, 24, "Base name", self.base, 0)
+            count_label = "Number of sets" if self.method == "empty_sets" else "Number of BCs"
+            AFXTextField(dlg, 10, count_label, self.count, 0)
+            FXLabel(dlg, "Numbering starts at 1.")
+        if self.method == "empty_sets":
+            self.link_rps.setValue(False)
+            FXCheckButton(dlg, "Link matching reference points (RP_<set name>)", self.link_rps, 0)
+            FXLabel(dlg, "BODY_1 uses RP_BODY_1. Existing empty sets can be filled.")
+        if self.method == "empty_bcs":
+            dropdown(dlg, "Creation step", self.step, list(mdb.models[name].steps.keys()),
+                     getCurrentContext().get("stepName") or "Initial")
+            sets, systems = bc_link_choices(mdb.models[name])
+            dropdown(dlg, "Assembly set", self.set_link, [NO_SET] + sorted(sets), NO_SET, 48)
+            dropdown(dlg, "Local CSYS", self.csys_link, [NO_CSYS] + sorted(systems), NO_CSYS, 48)
+            FXLabel(dlg, "Numbered matches the BC suffix. Shared uses one selection for every BC.")
+            self.fill_links.setValue(False)
+            FXCheckButton(dlg, "Fill missing links on existing suppressed blank BCs", self.fill_links, 0)
+            FXLabel(dlg, "New BCs start suppressed with all six components unset.")
         if self.method in ("implicit_steps", "explicit_steps"):
             AFXTextField(dlg, 10, "Number of steps", self.count, 0)
         if self.method == "explicit_steps":
             AFXTextField(dlg, 12, "Mass scaling target time increment", self.increment, 0)
-        if self.method == "rename_rp":
-            FXLabel(dlg, "Rename the displayed part's reference point to RP_<part name>.")
         if self.method == "create_job":
             FXLabel(dlg, "Create an analysis job named " + name + ".")
+        if self.method == "friction_properties":
+            FXLabel(dlg, "Create F03 (0.3), F07 (0.7) and F09 (0.9) using isotropic penalty friction.")
+            FXLabel(dlg, "Normal behavior is hard contact with separation allowed. Existing names are skipped.")
         if self.method == "mesh_all":
             AFXTextField(dlg, 12, "Surface part seed size", self.surface, 0)
             AFXTextField(dlg, 12, "Solid part seed size", self.solid, 0)
@@ -88,14 +135,211 @@ class ToolForm(AFXForm):
         return dlg
 
 
+class PartEditDialog(AFXDataDialog):
+    ID_ALL = AFXDataDialog.ID_LAST + 1
+    ID_CLEAR = ID_ALL + 1
+
+    def __init__(self, form, model):
+        AFXDataDialog.__init__(self, form, form.label, AFXDataDialog.OK | AFXDataDialog.CANCEL)
+        FXMAPFUNC(self, SEL_COMMAND, self.ID_ALL, PartEditDialog.selectParts)
+        FXMAPFUNC(self, SEL_COMMAND, self.ID_CLEAR, PartEditDialog.selectParts)
+        FXLabel(self, "Parts in " + form.model.getValue())
+        bar = FXHorizontalFrame(self)
+        FXButton(bar, "Select all", None, self, self.ID_ALL)
+        FXButton(bar, "Clear", None, self, self.ID_CLEAR)
+        panel = FXScrollWindow(self, LAYOUT_FILL_X | LAYOUT_FIX_HEIGHT, 0, 0, 0, 225)
+        rows = FXVerticalFrame(panel, LAYOUT_FILL_X)
+        labels = {value: key for key, value in {**PART_TYPES, **PART_SPACES}.items()}
+        labels["ANALYTIC_RIGID_SURFACE"] = "Analytical rigid"
+        self.items = []
+        for name in sorted(model.parts.keys(), key=str.casefold):
+            part = model.parts[name]
+            kind, space = str(part.type), str(part.space)
+            text = "%s  (%s, %s)" % (name, labels.get(kind, kind), labels.get(space, space))
+            self.items.append((name, FXCheckButton(rows, text.replace("&", "&&"))))
+        dropdown(self, "Type", form.kind, [KEEP_CURRENT] + list(PART_TYPES), KEEP_CURRENT)
+        dropdown(self, "Modeling space", form.space, [KEEP_CURRENT] + list(PART_SPACES), KEEP_CURRENT)
+        FXCheckButton(self, "Include meshed parts (CAE may remove their meshes)", form.allow_mesh_loss, 0)
+        if not self.items:
+            FXLabel(self, "Create or import parts in this model first.")
+            self.getActionButton(AFXDataDialog.ID_CLICKED_OK).disable()
+
+    def selectParts(self, sender, sel, ptr):
+        for name, check in self.items:
+            check.setCheck(sel == MKUINT(self.ID_ALL, SEL_COMMAND))
+        return 1
+
+
+class PartEditForm(AFXForm):
+    def __init__(self, owner, method, label):
+        AFXForm.__init__(self, owner)
+        self.label = label
+        cmd = AFXGuiCommand(self, method, "cmt_kernel")
+        self.model = AFXStringKeyword(cmd, "modelName", True)
+        self.names = AFXObjectKeyword(cmd, "partNames", True)
+        self.kind = AFXStringKeyword(cmd, "partType", True, KEEP_CURRENT)
+        self.space = AFXStringKeyword(cmd, "modelingSpace", True, KEEP_CURRENT)
+        self.allow_mesh_loss = AFXBoolKeyword(cmd, "allowMeshLoss", AFXBoolKeyword.TRUE_FALSE, True, False)
+
+    def getFirstDialog(self):
+        self.setModal(True)
+        name = getCurrentContext()["modelName"]
+        self.model.setValue(name)
+        self.allow_mesh_loss.setValue(False)
+        self.dialog = PartEditDialog(self, mdb.models[name])
+        return self.dialog
+
+    def doCustomChecks(self):
+        names = tuple(name for name, check in self.dialog.items if check.getCheck())
+        if not names or self.kind.getValue() == self.space.getValue() == KEEP_CURRENT:
+            showAFXErrorDialog(getAFXApp().getAFXMainWindow(),
+                               "Check at least one part and choose a type or modeling space.")
+            return False
+        self.names.setValue(ascii(names))
+        return True
+
+
+class LibraryForm(AFXForm):
+    def __init__(self, owner, method, label):
+        AFXForm.__init__(self, owner)
+        self.label = label
+        cmd = AFXGuiCommand(self, method, "cmt_kernel")
+        self.model = AFXStringKeyword(cmd, "modelName", True)
+        self.selection = AFXStringKeyword(cmd, "selection", True)
+
+    def getFirstDialog(self):
+        # Read the same provider and active selection as the native Property tab.
+        from matG_MaterialLibrary import tab
+        self.setModal(True)
+        self.model.setValue(getCurrentContext()["modelName"])
+        self.selection.setValue("")
+        self.items = []
+        self.library = tab.getActiveLibrary()
+        dlg = AFXDataDialog(self, self.label, AFXDataDialog.OK | AFXDataDialog.CANCEL)
+        FXLabel(dlg, "Model: " + self.model.getValue())
+        if self.library is not None:
+            FXLabel(dlg, "Material library: " + self.library.getLibraryName())
+            rows = self.library.getAllMaterials(".*")
+            if rows:
+                FXLabel(dlg, "Check materials to create matching homogeneous solid sections.")
+                panel = FXScrollWindow(dlg, LAYOUT_FILL_X | LAYOUT_FIX_HEIGHT, 0, 0, 0, 230)
+                group = FXVerticalFrame(panel, LAYOUT_FILL_X)
+                for row in rows:
+                    name = self.library.getNameFromRow(row)
+                    check = FXCheckButton(group, name.replace("&", "&&"))
+                    self.items.append((check, name, row))
+        if not self.items:
+            FXLabel(dlg, "Select a populated library on the Material Library tab, then reopen this tool.")
+            dlg.getActionButton(AFXDataDialog.ID_CLICKED_OK).disable()
+        return dlg
+
+    def doCustomChecks(self):
+        entries = []
+        for check, name, row in self.items:
+            if check.getCheck():
+                data = self.library.getData(self.library.getIdFromRow(row))
+                entries.append((name, data.get("version", "6.7"), data["Data"]))
+        if not entries:
+            showAFXErrorDialog(getAFXApp().getAFXMainWindow(), "Check at least one material.")
+            return False
+        # Material tables may be large and contain quotes or multiline descriptions.
+        payload = zlib.compress(json.dumps(entries).encode("utf-8"))
+        self.selection.setValue(base64.b64encode(payload).decode("ascii"))
+        return True
+
+
+_last_axes = {}
+
+
+class ResultForm(AFXForm):
+    def __init__(self, owner, method, label):
+        AFXForm.__init__(self, owner)
+        self.label = label
+        self.export = method == "export_ur"
+        cmd = AFXGuiCommand(self, method, "cmt_results")
+        self.odb = AFXStringKeyword(cmd, "odbName", True)
+        self.step = AFXStringKeyword(cmd, "stepName", True)
+        self.region = AFXStringKeyword(cmd, "nodeSet", True)
+        self.x = AFXStringKeyword(cmd, "xComponent", True, "U2")
+        self.y = AFXStringKeyword(cmd, "yComponent", True, "RF2")
+        if self.export:
+            self.interval = AFXFloatKeyword(cmd, "interval", True, 1.0)
+            self.filename = AFXStringKeyword(cmd, "filename", True)
+
+    def getFirstDialog(self):
+        self.setModal(True)
+        vp = session.viewports[getCurrentContext()["viewportName"]]
+        odb_name = vp.odbDisplay.name
+        keys = list(session.odbs.keys())
+        if odb_name not in keys and len(keys) == 1:
+            odb_name = keys[0]
+        action = AFXDataDialog.CONTINUE if self.export else AFXDataDialog.OK
+        if odb_name not in keys:
+            dlg = AFXDataDialog(self, self.label, AFXDataDialog.CANCEL)
+            FXLabel(dlg, "Display the desired ODB in this viewport, then reopen this tool.")
+            return dlg
+        self.odb.setValue(odb_name)
+        odb = session.odbs[odb_name]
+        assembly = odb.rootAssembly
+        sets = ["Assembly / " + s for s in sorted(assembly.nodeSets.keys())]
+        for key in sorted(assembly.instances.keys()):
+            sets.extend("Instance / %s / %s" % (key, s)
+                        for s in sorted(assembly.instances[key].nodeSets.keys()))
+        steps = [s for s in odb.steps.keys() if odb.steps[s].domain == TIME]
+        if not steps or not sets:
+            dlg = AFXDataDialog(self, self.label, AFXDataDialog.CANCEL)
+            FXLabel(dlg, "This ODB needs a time-domain step and a node set.")
+            return dlg
+        dlg = AFXDataDialog(self, self.label, action | AFXDataDialog.CANCEL)
+        FXLabel(dlg, "ODB: " + odb_name)
+        default_set = next((s for s in sets if not s.split(" / ")[-1].startswith(" ")), sets[0])
+        step, region, x, y = _last_axes.get(odb_name, (steps[0], default_set, "U2", "RF2"))
+        dropdown(dlg, "Step", self.step, steps, step)
+        dropdown(dlg, "Node set", self.region, sets, region)
+        dropdown(dlg, "X axis", self.x, RESULT_COMPONENTS, x)
+        dropdown(dlg, "Y axis", self.y, RESULT_COMPONENTS, y)
+        FXLabel(dlg, "U and UR use the node-set mean. RF and RM use the signed sum.")
+        if self.export:
+            AFXTextField(dlg, 12, "X interval (model units)", self.interval, 0)
+            FXLabel(dlg, "X interval uses the selected units: model length for U, radians for UR,")
+            FXLabel(dlg, "model force for RF, and force times length for RM.")
+        return dlg
+
+    def getNextDialog(self, previousDialog):
+        if self.export:
+            basename = os.path.splitext(os.path.basename(self.odb.getValue()))[0]
+            self.filename.setValue(os.path.abspath("%s_%s_vs_%s.xlsx" %
+                                   (basename, self.y.getValue(), self.x.getValue())))
+            return AFXFileSelectorDialog(self, "Save sampled curve", self.filename, None,
+                                         AFXSELECTFILE_ANY, "Excel workbook (*.xlsx)")
+
+    def doCustomTasks(self):
+        _last_axes[self.odb.getValue()] = (self.step.getValue(), self.region.getValue(),
+                                           self.x.getValue(), self.y.getValue())
+
+
 window = getAFXApp().getAFXMainWindow()
 toolset = window.getPluginToolset()
 icons = {}
 for method, label, modules in TOOLS:
     icons[method] = afxCreateIcon(os.path.join(os.path.dirname(__file__), "icons", method + ".png"))
+    if method == "create_rp":
+        continue  # The toolbox button uses the existing Tools menu command.
+    if method == "rename_rp":
+        toolset.registerKernelMenuButton(buttonText="Model Tools|" + label,
+                                         moduleName="cmt_kernel", functionName="rename_rp()",
+                                         icon=icons[method], applicableModules=modules)
+        continue
+    result_tool = "Visualization" in modules
+    form_type = ResultForm if result_tool else ToolForm
+    if method == "library_sections":
+        form_type = LibraryForm
+    elif method == "edit_parts":
+        form_type = PartEditForm
     toolset.registerGuiMenuButton(buttonText="Model Tools|" + label + "...",
-                                  object=ToolForm(toolset, method, label), icon=icons[method],
-                                  kernelInitString="import cmt_kernel", applicableModules=modules)
+                                  object=form_type(toolset, method, label), icon=icons[method],
+                                  kernelInitString="import cmt_results" if result_tool else "import cmt_kernel",
+                                  applicableModules=modules)
 
 groups = {}
 
@@ -108,6 +352,8 @@ def show_module_tools(module_name):
         group = AFXToolboxGroup(window.getModule(module_name))
         for key, label in entries:
             command = "Plug-ins->Model Tools->" + label
+            if key == "create_rp":
+                command = "Tools->Reference Point"
             target = window.getTargetFromFunction(command)
             if target is not None:
                 AFXToolButton(group, "\t" + label, icons[key], target,

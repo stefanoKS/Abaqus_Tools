@@ -1,17 +1,308 @@
 """Abaqus/CAE kernel commands for the model preparation toolbox."""
+import base64
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 import math
+import zlib
 
 from abaqus import mdb, session
-from abaqusConstants import (ANALYSIS, AT_BEGINNING, BELOW_MIN, DEFAULT, MODEL, ODB,
+import abaqusConstants
+from abaqusConstants import (ANALYSIS, AT_BEGINNING, BELOW_MIN, CREATED, DEFAULT, DIFFERENCE, FRACTION, HARD, ISOTROPIC,
+                             MODEL, ODB, PENALTY,
                              OFF, ON, PERCENTAGE, PRESELECT, RAMP, SEMI_AUTOMATIC, SET,
-                             SINGLE, STEP, UNSYMMETRIC)
+                             SINGLE, STEP, UNSET, UNSYMMETRIC, MODIFIED)
 import assembly
+import interaction
 import job
 import load
 import mesh
 import step
 
-from cmt_names import AUTO_RAMP, MOTION_STEPS, numbered_sets
+from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, bc_link_choices, numbered_sets
+from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
+
+
+def edit_parts(modelName, partNames, partType=KEEP_CURRENT, modelingSpace=KEEP_CURRENT, allowMeshLoss=False):
+    if not partNames or partType == modelingSpace == KEEP_CURRENT:
+        raise ValueError("Choose parts and a target type or modeling space.")
+    targets = {}
+    if partType != KEEP_CURRENT:
+        targets["type"] = getattr(abaqusConstants, PART_TYPES[partType])
+    if modelingSpace != KEEP_CURRENT:
+        targets["space"] = getattr(abaqusConstants, PART_SPACES[modelingSpace])
+
+    model = mdb.models[modelName]
+    names = dict.fromkeys(partNames)
+    meshed_instances = set()
+    if not allowMeshLoss:
+        for instance in model.rootAssembly.instances.values():
+            if getattr(instance, "partName", None) in names and instance.dependent == OFF and len(instance.nodes):
+                meshed_instances.add(instance.partName)
+    changed, matched, issues = [], [], []
+    for name in names:
+        try:
+            part = model.parts[name]
+            edits = {key: value for key, value in targets.items() if getattr(part, key) != value}
+            if not edits:
+                matched.append(name)
+                continue
+            if not allowMeshLoss and (len(part.nodes) or name in meshed_instances):
+                issues.append(name + ": skipped to preserve the existing mesh.")
+                continue
+            part.setValues(**edits)
+            changed.append(name)
+        except Exception as error:
+            issues.append("%s: %s" % (name, error))
+    summary = "Part edits: %d changed, %d already matched, %d skipped or rejected." % (
+        len(changed), len(matched), len(issues))
+    print(summary)
+    if changed:
+        print("Changed: " + ", ".join(changed))
+    if issues:
+        print("\n".join(issues))
+        raise ValueError("\n".join([summary] + issues[:8] +
+                                  (["See the message area for the complete list."] if len(issues) > 8 else [])))
+
+
+def _missing_numbered_names(baseName, count, existing_names):
+    base = baseName.strip()
+    if not base or count < 1:
+        raise ValueError("Enter a base name and a positive count.")
+    existing = {name.casefold() for name in existing_names}
+    names = ["%s_%d" % (base, i) for i in range(1, count + 1)]
+    return [name for name in names if name.casefold() not in existing]
+
+
+def _link_numbered_rps(model, base, count, missing):
+    assembly = model.rootAssembly
+    prefix = ("RP_" + base).casefold()
+    matches = {}
+
+    def collect(owner, points, location):
+        for key in points.keys():
+            feature_name = owner.featuresById[key].name
+            family, _, suffix = feature_name.rpartition("_")
+            if family.casefold() == prefix and suffix.isdecimal():
+                matches.setdefault(int(suffix), []).append((location + "/" + feature_name, points[key]))
+
+    collect(assembly, assembly.referencePoints, "Assembly")
+    for name in assembly.instances.keys():
+        instance = assembly.instances[name]
+        part_name = getattr(instance, "partName", None)
+        if part_name and part_name in model.parts and not assembly.features[name].isSuppressed():
+            collect(model.parts[part_name], instance.referencePoints, name)
+
+    existing = {name.casefold(): name for name in assembly.sets.keys()}
+    member_types = ("referencePoints", "vertices", "edges", "faces", "cells", "nodes", "elements",
+                    "skinFaces", "skinEdges", "stringerEdges")
+    plan, issues = [], []
+    for index in range(1, count + 1):
+        name = "%s_%d" % (base, index)
+        if name not in missing:
+            name = existing.get(name.casefold())
+            if name is None or any(len(getattr(assembly.sets[name], attr, ())) for attr in member_types):
+                continue
+        candidates = matches.get(index, [])
+        if not candidates:
+            issues.append("%s: missing RP_%s_%d" % (name, base, index))
+        elif len(candidates) > 1:
+            issues.append("%s: multiple matches (%s)" % (name, ", ".join(path for path, rp in candidates)))
+        else:
+            plan.append((name, candidates[0][1]))
+    if issues:
+        raise ValueError("Resolve these reference points before linking sets:\n" + "\n".join(issues))
+    for name, rp in plan:
+        # Editing the existing name keeps BCs and other consumers attached to the set.
+        assembly.Set(name=name, referencePoints=(rp,))
+    print("Linked %d assembly sets to reference points. Kept %d existing sets." %
+          (len(plan), count - len(plan)))
+
+
+def empty_sets(modelName, baseName, count, linkRPs=False):
+    model = mdb.models[modelName]
+    assembly = model.rootAssembly
+    missing = _missing_numbered_names(baseName, count, assembly.allSets.keys())
+    if linkRPs:
+        _link_numbered_rps(model, baseName.strip(), count, set(missing))
+        return
+    if missing:
+        existing = {name.casefold() for name in assembly.allSets.keys()}
+        seed_name = "CMT-Temporary-Set"
+        while seed_name.casefold() in existing:
+            seed_name += "X"
+        created = []
+        point = assembly.ReferencePoint(point=(0.0, 0.0, 0.0))
+        point_name = point.name
+        try:
+            seed = assembly.Set(name=seed_name, referencePoints=(assembly.referencePoints[point.id],))
+            # CAE requires an entity for Set(), but accepts an empty Boolean difference.
+            for name in missing:
+                assembly.SetByBoolean(name=name, sets=(seed, seed), operation=DIFFERENCE)
+                created.append(name)
+        except Exception:
+            for name in created:
+                del assembly.sets[name]
+            raise
+        finally:
+            if seed_name in assembly.sets:
+                del assembly.sets[seed_name]
+            assembly.deleteFeatures((point_name,))
+    print("Created %d empty assembly sets. Kept %d existing sets." %
+          (len(missing), count - len(missing)))
+
+
+def _link_target(options, choice, index):
+    if choice not in options:
+        raise ValueError("Selection is no longer available: %s. Reopen the dialog." % choice)
+    slots = options[choice]
+    matches = slots.get(None) or slots.get(index, [])
+    if not matches:
+        raise ValueError("%s has no match for station %d." % (choice, index))
+    if len(matches) > 1:
+        raise ValueError("%s has multiple matches for station %d. Choose a unique series "
+                         "or an explicit shared target." % (choice, index))
+    return matches[0]
+
+
+def _blank_in_step(model, name, stepName):
+    bc = model.boundaryConditions[name]
+    if type(bc).__name__ != "DisplacementBC" or not bc.suppressed:
+        return False
+    states = model.steps[stepName].boundaryConditionStates
+    if name not in states or states[name].status != CREATED:
+        return False
+    for step in model.steps.values():
+        if name in step.boundaryConditionStates and step.boundaryConditionStates[name].status == MODIFIED:
+            return False
+    # CAE exposes component states on a resumed BC only.
+    bc.resume()
+    try:
+        state = states[name]
+        return all(getattr(state, component + "State") == UNSET
+                   for component in ("u1", "u2", "u3", "ur1", "ur2", "ur3"))
+    finally:
+        bc.suppress()
+
+
+def empty_bcs(modelName, baseName, count, stepName, setLink=NO_SET, csysLink=NO_CSYS, fillExisting=False):
+    model = mdb.models[modelName]
+    if stepName not in model.steps:
+        raise ValueError("Choose an existing creation step.")
+    bcs = model.boundaryConditions
+    missing = set(_missing_numbered_names(baseName, count, bcs.keys()))
+    assembly = model.rootAssembly
+    linking = setLink != NO_SET or csysLink != NO_CSYS
+    sets, systems = bc_link_choices(model) if linking else ({}, {})
+    old_names = {name.casefold(): name for name in bcs.keys()}
+    plan = []
+    for index in range(1, count + 1):
+        name = "%s_%d" % (baseName.strip(), index)
+        need_set, need_csys = setLink != NO_SET, csysLink != NO_CSYS
+        if name not in missing:
+            name = old_names[name.casefold()]
+            if not (fillExisting and linking and _blank_in_step(model, name, stepName)):
+                continue
+            need_set = need_set and not bcs[name].region[0]
+            need_csys = need_csys and bcs[name].localCsys is None
+            if not (need_set or need_csys):
+                continue
+        links = {}
+        if need_set:
+            links["region"] = assembly.sets[_link_target(sets, setLink, index)]
+        if need_csys:
+            instance, key = _link_target(systems, csysLink, index)
+            owner = assembly.instances[instance] if instance else assembly
+            links["localCsys"] = owner.datums[key]
+        plan.append((name, links))
+
+    created = []
+    updated = []
+    try:
+        for name, links in plan:
+            if name in missing:
+                links.setdefault("region", ())
+                bc = model.DisplacementBC(name=name, createStepName=stepName, **links)
+                created.append(name)
+                bc.suppress()
+            else:
+                bc = bcs[name]
+                bc.resume()
+                try:
+                    bc.setValues(**links)
+                    updated.append(name)
+                finally:
+                    bc.suppress()
+    except Exception:
+        for name in reversed(created):
+            del bcs[name]
+        if updated:
+            print("Links already filled on existing BCs: " + ", ".join(updated))
+        raise
+    print("Created %d BCs in %s, filled links on %d, and skipped %d." %
+          (len(created), stepName, len(updated), count - len(plan)))
+
+
+def friction_properties(modelName):
+    model = mdb.models[modelName]
+    created, skipped = [], []
+    try:
+        for name, mu in (("F03", 0.3), ("F07", 0.7), ("F09", 0.9)):
+            if name in model.interactionProperties:
+                skipped.append(name)
+                continue
+            prop = model.ContactProperty(name)
+            created.append(name)
+            prop.NormalBehavior(pressureOverclosure=HARD, allowSeparation=ON,
+                                constraintEnforcementMethod=DEFAULT)
+            prop.TangentialBehavior(formulation=PENALTY, directionality=ISOTROPIC,
+                                    table=((mu,),), maximumElasticSlip=FRACTION, fraction=0.005)
+    except Exception:
+        for name in created:
+            del model.interactionProperties[name]
+        raise
+    print("Contact properties created: %s. Existing names skipped: %s." %
+          (", ".join(created) or "none", ", ".join(skipped) or "none"))
+
+
+def library_sections(modelName, selection):
+    from material import createMaterialFromDataString
+    import i18n
+    model = mdb.models[modelName]
+    entries = json.loads(zlib.decompress(base64.b64decode(selection)).decode("utf-8"))
+    names = [name for name, version, data in entries]
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Select at least one material and only one entry per material name.")
+    for name in names:
+        if name in model.sections:
+            section = model.sections[name]
+            if type(section).__name__ != "HomogeneousSolidSection" or section.material != name:
+                raise ValueError("Section '%s' already exists with a different type or material." % name)
+
+    new_materials, new_sections = [], []
+    try:
+        for name, version, data in entries:
+            if name not in model.materials:
+                new_materials.append(name)
+                # CAE's library converter prints its status even for some errors.
+                output = StringIO()
+                with redirect_stdout(output):
+                    createMaterialFromDataString(modelName, name, version, data)
+                success = i18n.tr("Material '%s' has been copied to the current model." % name)
+                if success not in output.getvalue().splitlines():
+                    raise ValueError("CAE could not import '%s'. %s" % (name, output.getvalue().strip()))
+            if name not in model.sections:
+                model.HomogeneousSolidSection(name=name, material=name)
+                new_sections.append(name)
+    except Exception:
+        for name in new_sections:
+            del model.sections[name]
+        for name in new_materials:
+            if name in model.materials:
+                del model.materials[name]
+        raise
+    print("Imported %d materials and created %d homogeneous solid sections. "
+          "Used existing model definitions for matching names." % (len(new_materials), len(new_sections)))
 
 
 def _positive(value, label):
@@ -66,10 +357,11 @@ def explicit_steps(modelName, count, target):
     _make_steps(mdb.models[modelName], count, target)
 
 
-def rename_rp(modelName):
+def rename_rp(modelName=None):
     part = session.viewports[session.currentViewportName].displayedObject
-    model = mdb.models[modelName]
-    if getattr(part, "modelName", None) != modelName or getattr(part, "name", None) not in model.parts:
+    part_model = getattr(part, "modelName", None)
+    if (part_model not in mdb.models.keys() or (modelName is not None and modelName != part_model)
+            or getattr(part, "name", None) not in mdb.models[part_model].parts):
         raise ValueError("Display the part containing the reference point.")
     name = "RP_" + part.name
     rp_ids = set(part.referencePoints.keys())

@@ -1,12 +1,12 @@
 # CAE Model Tools
 
-Six Abaqus/CAE commands for preparing a model. Each has a button at the bottom of the relevant module's left toolbox and an entry in **Plug-ins → Model Tools**. Commands act on the active model. Tested on Windows with Abaqus/CAE 2026.
+Fourteen toolbox buttons for Abaqus/CAE model preparation and results. The Part module includes a shortcut to **Tools → Reference Point**. The other commands are also available under **Plug-ins → Model Tools**. The Visualization tools read the open output database (ODB). Tested on Windows with Abaqus/CAE 2026.
 
 ## Install or update
 
 1. Download the release ZIP and use **Extract All**. Keep the `icons` folder inside `cae_model_tools`.
-2. Double-click **install.cmd** from the extracted folder. It copies the Python files and six icons into the current user's Abaqus plug-in directory. Running it again updates those files.
-3. Start a **new Abaqus/CAE session**. In **Part**, look for **Rename Part Reference Point** and **Mesh All Parts**. In **Assembly**, look for the five commands listed below. Hover over an icon to read its name.
+2. Double-click **install.cmd** from the extracted folder. It copies the Python files and icons into the current user's Abaqus plug-in directory. Running it again updates those files.
+3. Start a **new Abaqus/CAE session**. Switch to the module listed for the command below. Hover over an icon to read its name.
 
 For manual installation, copy the entire `cae_model_tools` folder into `%USERPROFILE%\abaqus_plugins\`. If the site sets the `HOME` environment variable, use `%HOME%\abaqus_plugins\`. The registration file should be at `abaqus_plugins\cae_model_tools\cae_model_tools_plugin.py`. CAE supplies the Python runtime. To uninstall, close CAE and remove that plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
 
@@ -16,10 +16,86 @@ For manual installation, copy the entire `cae_model_tools` folder into `%USERPRO
 | --- | --- | --- | --- |
 | ![I](cae_model_tools/icons/implicit_steps.png) | Generate Implicit Steps | Assembly | Create a sequence of implicit dynamics steps |
 | ![E](cae_model_tools/icons/explicit_steps.png) | Generate Explicit Steps | Assembly | Create explicit dynamics steps with a mass-scaling target |
-| ![RP](cae_model_tools/icons/rename_rp.png) | Rename Part Reference Point | Part | Name the displayed part's reference point after the part |
+| ![Crosshair with plus](cae_model_tools/icons/create_rp.png) | Create Part Reference Point | Part | Start the built-in **Tools → Reference Point** command |
+| ![RP tag with pencil](cae_model_tools/icons/rename_rp.png) | Rename Part Reference Point | Part | Name the displayed part's reference point after the part |
+| ![Parts and pencil](cae_model_tools/icons/edit_parts.png) | Edit Multiple Parts | Part | Change the type or modeling space of checked parts |
 | ![J](cae_model_tools/icons/create_job.png) | Create Model Job | Assembly | Create a job for the active model |
 | ![Mesh](cae_model_tools/icons/mesh_all.png) | Mesh All Parts | Part, Assembly | Seed and mesh part definitions across the active model |
+| ![Numbered sets](cae_model_tools/icons/empty_sets.png) | Create Numbered Empty Sets | Assembly | Reserve a numbered series of assembly sets for later selection |
+| ![Numbered BCs](cae_model_tools/icons/empty_bcs.png) | Create Numbered Blank BCs | Load | Create suppressed Displacement/Rotation BCs for later editing |
 | ![Clip](cae_model_tools/icons/clip_bcs.png) | Move Clips to Targets | Assembly | Generate displacement BCs from numbered assembly set pairs |
+| ![Contact](cae_model_tools/icons/friction_properties.png) | Create Friction Properties | Interaction | Create contact properties F03, F07 and F09 |
+| ![Materials](cae_model_tools/icons/library_sections.png) | Import Materials and Solid Sections | Property | Import checked library materials and create a same-name section for each |
+| ![Plot](cae_model_tools/icons/plot_ur.png) | Plot Motion and Reactions | Visualization | Plot a pair of U, UR, RF or RM components |
+| ![Excel](cae_model_tools/icons/export_ur.png) | Export Motion and Reactions to Excel | Visualization | Write a workbook sampled at a selected X interval |
+
+### Edit Multiple Parts
+
+Open **Part → Edit Multiple Parts** in the side toolbox. Each checkbox shows the part name, current type and modeling space. For example, check the desired `BODY_*` parts, set **Type** to **Discrete rigid**, leave **Modeling space** at **Keep current**, and click **OK**. The command edits the part definitions used by their assembly instances.
+
+Available target types are **Deformable**, **Discrete rigid**, and **Eulerian**. CAE requires analytical rigid geometry to be created as such. You can also choose **3D**, **2D planar**, or **Axisymmetric** for compatible geometry. Changing modeling space can suppress original features. Changing a solid to discrete rigid changes its type only. Preparing its rigid surface mesh and reference point are separate operations. [Abaqus part properties](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-prtcreatepart.htm)
+
+The tool skips parts with an existing mesh on the part or an independent instance unless you check **Include meshed parts**. Abaqus can discard a mesh during an edit. If a conversion is incompatible, the tool reports the part name and CAE's reason, and continues with the other checked parts. The message area lists successful changes and any skipped or rejected parts.
+
+### Create Numbered Blank BCs
+
+In **Load**, click **Create Numbered Blank BCs**. Enter a base name and count and choose the creation step. For example, `WS_BC` and `3` create `WS_BC_1`, `WS_BC_2` and `WS_BC_3`. New BCs start suppressed, with all six components (U1–U3, UR1–UR3) unset.
+
+The **Assembly set** and **Local CSYS** dropdowns are independent. Their defaults leave the region unassigned and use global axes. **Shared** applies one named set or coordinate system to the batch. **Numbered** substitutes the BC's station number for `{n}`. Use a consistent final number across your names, for example:
+
+| BC | Assembly set | Datum on the placed part instance |
+| --- | --- | --- |
+| WS_BC_1 | WS_BASE_1 | CSYS_WS2_1 |
+| WS_BC_2 | WS_BASE_2 | CSYS_WS2_2 |
+
+For this example, choose **Numbered / WS_BASE_{n}** and **Numbered / Instance / CSYS_WS2_{n}**. Matching uses numeric suffixes, including zero-padded set names such as `WS_BASE_01`. The BC references the actual assembly set, which may still be empty. Populate it before using the BC. For an instance datum the BC uses the placed instance's axes. If the STEP importer added a second frame to each part, choose the separate **CSYS_WS2_{n}_2** series for that frame. Missing or duplicate matches for a requested link are reported before any links are written.
+
+To link BCs you already created, enter their original base name, count and creation step, choose the desired links, and check **Fill missing links on existing suppressed blank BCs**. This fills only unassigned links on eligible displacement BCs with unset components. Active or configured BCs and existing links are preserved. Leave the checkbox clear to create only missing BC names.
+
+To finish a BC in **BC → Manager**, click the red X at the left of its row to resume it, then double-click **Created**. If its region is still unassigned, click **Yes** to continue editing and use **Edit Region**. Check the displacement or rotation components you need and click **OK**. In **Initial**, checked components are fixed at zero. Choose an analysis step to prescribe a nonzero value. Keep unfinished BCs suppressed so CAE can write the analysis input. [Abaqus region editing guide](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-t-lbihelptopicseditreg.htm)
+
+### Create Numbered Empty Sets
+
+In **Assembly**, click **Create Numbered Empty Sets**. Enter a **Base name** and **Number of sets**. For example, `WS_BASE` and `3` create `WS_BASE_1`, `WS_BASE_2` and `WS_BASE_3` in **Assembly → Sets**. Existing names keep their members, so rerunning with a larger count fills in the missing numbers. To populate a set, open **Tools → Set → Manager**, select its name, click **Edit**, pick the members in the viewport and click **Done**.
+
+To populate sets automatically, check **Link matching reference points (RP_<set name>)**. Enter `BODY` and `3` to put `RP_BODY_1` in `BODY_1`, `RP_BODY_2` in `BODY_2`, and `RP_BODY_3` in `BODY_3`. Any base name works. Matching ignores case and treats station `01` as `1`. The tool searches RP feature names on the assembly and its placed part instances. It creates missing sets, fills existing empty sets, and preserves populated sets. A missing RP or multiple matches for one requested station are reported before the batch changes any sets.
+
+### Create Friction Properties
+
+In **Interaction**, click **Create Friction Properties** and confirm the active model. The button creates **F03** with friction coefficient **0.3**, **F07** with **0.7**, and **F09** with **0.9**. Each uses constant isotropic penalty friction with an elastic slip tolerance of 0.005 times the characteristic surface dimension. Normal behavior uses hard contact, allows separation, and uses default constraint enforcement. Existing property names are skipped and listed in the message area. Choose the desired property when defining a contact interaction.
+
+### Import Materials and Solid Sections
+
+1. In **Property**, open the **Material Library** tab and select the library in its **Name** list.
+2. Click **Import Materials and Solid Sections** in the left toolbox. Check one or more materials from that library and click **OK**.
+3. Open **Materials** and **Sections** in the active model. Each checked library name identifies both a material and its **Solid → Homogeneous** section. For example, selecting **SPCC** creates the **SPCC** material and a section named **SPCC** that references it. Use **Assign Section** to apply the section to geometry.
+
+If a material already exists in the model, its current definition is used. A matching section can be reused. A same-name section with a different type or material is reported before import. For a library on a new PC, copy its `.lib` file into `%USERPROFILE%\abaqus_plugins\` and start CAE again. On the new PC, use the same library file that supplied the materials on the original PC. [Abaqus material libraries](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-prplibraryoverview.htm)
+
+### Plot Motion and Reactions
+
+Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step and an assembly or instance node set, then select X and Y independently. Both axes offer components 1, 2 and 3 of each quantity below. The defaults are **X = U2** and **Y = RF2**. For a moment–rotation curve about axis 3, choose **X = UR3** and **Y = RM3**.
+
+| Quantity | Value for the selected set | Units |
+| --- | --- | --- |
+| U, displacement | Mean nodal component | Length |
+| UR, rotation | Mean nodal component | Radians |
+| RF, reaction force | Signed sum of nodal components | Force |
+| RM, reaction moment | Signed sum of nodal components | Force × length |
+
+For torque about a reference point, select its single-node set if the model reports the reaction there. Summing RM across several nodes only adds the recorded nodal moments. A resultant about a common origin would also require the moment arms of the reaction forces.
+
+The plot uses saved nodal field output in ODB coordinates. It pairs the axes in the same frame, in step order, so unloading and changes at fixed X remain visible. Select nodes with rotational degrees of freedom for UR or RM, such as a beam node or a coupled reference point. The ODB must contain the selected components as nodal **field output** at matching times. Frames missing either selected field are skipped. Incomplete node coverage in a paired frame is reported. Each run creates a new XY plot and XY data object.
+
+### Export Motion and Reactions to Excel
+
+Click **Export Motion and Reactions to Excel** in Visualization. Confirm the step, set and axes, enter a positive **X interval**, click **Continue**, then choose the output workbook. The export can be used directly or after plotting. It writes an Excel **.xlsx** file using the Abaqus Python runtime.
+
+The default interval of **1** uses the units of X. For displacement in a millimetre model this gives one row per millimetre crossed. For **UR** the default is one radian. Enter **0.01745329252** to sample approximately every degree, with the exported X values still in radians. The grid is anchored at zero and extends in both directions. Between saved frames the tool interpolates Y and step time linearly. Loading and unloading crossings are exported separately, in time order. During a hold exactly on the grid, the final Y is also recorded if it changed. Off-grid endpoints are omitted. Choose a smaller interval to resolve a short excursion.
+
+The **Samples** sheet contains X, Y and step time. The **Selection** sheet records the source ODB, step, set, axes, interval and number of paired frames.
+
+The rotation and moment tools were checked against a solved Abaqus/Standard cantilever beam with a prescribed tip rotation of 0.1 rad. Exporting UR3 against RM3 at 0.025 rad produced five samples, including zero and the final rotation.
 
 ### Generate Implicit Steps and Generate Explicit Steps
 
@@ -30,7 +106,7 @@ Enter the **number of steps**. A count of three produces `Initial → Step-1 →
 
 ### Rename Part Reference Point
 
-Display the part in the Part module and click **Rename Part Reference Point**. For a part named `DoorPanel`, the feature becomes `RP_DoorPanel`. The command uses the reference-point feature named `RP`, or the sole reference point if it already has another name. It reports ambiguous selections and occupied destination names. Running it again on the renamed point leaves its name as it is.
+Display the part in the Part module and click **Rename Part Reference Point**. The rename takes effect immediately. For a part named `DoorPanel`, the feature becomes `RP_DoorPanel`. The command uses the reference-point feature named `RP`, or the sole reference point if it already has another name. It reports ambiguous selections and occupied destination names. Running it again on the renamed point leaves its name as it is.
 
 ### Create Model Job
 
