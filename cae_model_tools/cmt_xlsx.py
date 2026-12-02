@@ -1,6 +1,8 @@
 """Write a numeric XY table to an Excel workbook using the CAE Python runtime."""
 import math
 import os
+from functools import lru_cache
+from itertools import chain, islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from xml.sax.saxutils import escape
@@ -56,6 +58,15 @@ _DOC = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
+@lru_cache(maxsize=16384)
+def _column_name(index):
+    letters = ""
+    while index:
+        index, remainder = divmod(index - 1, 26)
+        letters = chr(65 + remainder) + letters
+    return letters
+
+
 def _sheet(book, number, rows):
     with book.open("xl/worksheets/sheet%d.xml" % number, "w") as stream:
         stream.write(('<worksheet xmlns="%s"><sheetData>' % _MAIN).encode())
@@ -64,8 +75,8 @@ def _sheet(book, number, rows):
             if count > 1048576:
                 raise ValueError("Too many samples for one Excel sheet. Increase the X interval.")
             cells = []
-            for letter, value in zip("ABCD", row):
-                ref = letter + str(count)
+            for index, value in enumerate(row, 1):
+                ref = _column_name(index) + str(count)
                 if isinstance(value, str):
                     cells.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' %
                                  (ref, escape(value)))
@@ -76,8 +87,7 @@ def _sheet(book, number, rows):
     return count
 
 
-def write_workbook(filename, header, rows, metadata):
-    from itertools import chain
+def write_workbook(filename, header, rows, metadata, transpose=False):
     if not filename.strip():
         raise ValueError("Choose an Excel output file.")
     path = Path(filename).expanduser().absolute()
@@ -100,7 +110,15 @@ def write_workbook(filename, header, rows, metadata):
                           '<sheet name="Selection" sheetId="2" r:id="rId2"/></sheets></workbook>' % (_MAIN, _DOC))
             book.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="%s">' % _PKG
                           + "".join('<Relationship Id="rId%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>' % (i,_DOC,i) for i in (1,2)) + '</Relationships>')
-            count = _sheet(book, 1, chain([header], rows)) - 1
+            if transpose:
+                # Column A holds labels. Excel has 16,384 columns per sheet.
+                samples = list(islice(rows, 16384))
+                count = len(samples)
+                if count > 16383:
+                    raise ValueError("Transposed output exceeds 16,383 samples. Use rows or increase the X interval.")
+                _sheet(book, 1, zip(header, *samples))
+            else:
+                count = _sheet(book, 1, chain([header], rows)) - 1
             if not count:
                 raise ValueError("The curve crosses no multiples of this X interval. Use a smaller interval.")
             _sheet(book, 2, metadata)

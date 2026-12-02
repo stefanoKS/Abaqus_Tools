@@ -11,8 +11,9 @@ from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, RESULT_COMPONENTS, result
 from cmt_xlsx import grid_rows, write_workbook
 
 
-def _axis(component, frame):
-    return "%s (%s, %s)" % (component, frame, "total" if component[:-1] in ("RF", "RM") else "mean")
+def _axis(component, frame, invert=False):
+    return "%s%s (%s, %s)" % ("-" if invert else "", component, frame,
+                               "total" if component[:-1] in ("RF", "RM") else "mean")
 
 
 def _field_indices(frame, component, direction):
@@ -74,12 +75,15 @@ def _nodal(field_indices, region, members, direction, component, selection, time
     return nodal
 
 
-def _aggregate(nodal, component):
+def _aggregate(nodal, component, invert):
     total = math.fsum(nodal.values())
+    if invert:
+        total = -total
     return total if component[:-1] in ("RF", "RM") else total / len(nodal)
 
 
-def _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode):
+def _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode,
+            invertX=False, invertY=False):
     if odbName not in session.odbs:
         raise ValueError("Reopen the selected ODB.")
     odb = session.odbs[odbName]
@@ -108,11 +112,11 @@ def _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, 
                 for dest, data in zip(union, values):
                     dest.update(data)
             else:
-                curves[name].append((fr.frameValue, _aggregate(values[0], xComponent),
-                                     _aggregate(values[1], yComponent)))
+                curves[name].append((fr.frameValue, _aggregate(values[0], xComponent, invertX),
+                                     _aggregate(values[1], yComponent, invertY)))
         if combined:
-            curves[combined_label].append((fr.frameValue, _aggregate(union[0], xComponent),
-                                           _aggregate(union[1], yComponent)))
+            curves[combined_label].append((fr.frameValue, _aggregate(union[0], xComponent, invertX),
+                                           _aggregate(union[1], yComponent, invertY)))
     for name, points in curves.items():
         if not points:
             raise ValueError("No paired field frames for %s and %s. Projection requires all three "
@@ -123,8 +127,9 @@ def _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, 
 
 
 def plot_ur(odbName, stepName, nodeSet, xComponent, yComponent, xFrame=GLOBAL_FRAME,
-            yFrame=GLOBAL_FRAME, mode=PER_SET):
-    curves = _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode)
+            yFrame=GLOBAL_FRAME, mode=PER_SET, invertX=False, invertY=False):
+    curves = _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode,
+                     invertX, invertY)
     i = 1
     prefix = "%s vs %s " % (yComponent, xComponent)
     while True:
@@ -133,7 +138,7 @@ def plot_ur(odbName, stepName, nodeSet, xComponent, yComponent, xFrame=GLOBAL_FR
         if name not in session.xyPlots and all(n not in session.xyDataObjects for n in data_names):
             break
         i += 1
-    x_label, y_label = _axis(xComponent, xFrame), _axis(yComponent, yFrame)
+    x_label, y_label = _axis(xComponent, xFrame, invertX), _axis(yComponent, yFrame, invertY)
     traces = []
     for data_name, (selection, points) in zip(data_names, curves.items()):
         sources = ", ".join(nodeSet) if mode == COMBINED and not isinstance(nodeSet, str) else selection
@@ -152,24 +157,28 @@ def plot_ur(odbName, stepName, nodeSet, xComponent, yComponent, xFrame=GLOBAL_FR
 
 
 def export_ur(odbName, stepName, nodeSet, xComponent, yComponent, interval, filename,
-              xFrame=GLOBAL_FRAME, yFrame=GLOBAL_FRAME, mode=PER_SET):
+              xFrame=GLOBAL_FRAME, yFrame=GLOBAL_FRAME, mode=PER_SET,
+              invertX=False, invertY=False, transpose=False):
     if not math.isfinite(interval) or interval <= 0:
         raise ValueError("X interval must be positive and finite.")
-    curves = _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode)
-    header = (_axis(xComponent, xFrame), _axis(yComponent, yFrame), "Step time")
+    curves = _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode,
+                     invertX, invertY)
+    header = (_axis(xComponent, xFrame, invertX), _axis(yComponent, yFrame, invertY), "Step time", "Node set")
+    names = [nodeSet] if isinstance(nodeSet, str) else list(dict.fromkeys(nodeSet))
     meta = [("ODB", odbName), ("Step", stepName), ("Mode", mode), ("X", header[0]),
             ("Y", header[1]), ("X interval (model units)", interval)]
-    meta.extend(("Node set", s) for s in ([nodeSet] if isinstance(nodeSet, str) else nodeSet))
+    meta.extend(("Node set", s) for s in names)
 
     def rows():
         for selection, points in curves.items():
+            source = ", ".join(names) if mode == COMBINED else selection
+            if len(source) > 32767:
+                source = "Combined (%d sets; see Selection sheet)" % len(names)
             count = 0
             for sample in grid_rows(points, interval):
                 count += 1
-                yield sample + (selection,) if len(curves) > 1 else sample
+                yield sample + (source,)
             meta.extend([("Curve", selection), ("Paired field frames", len(points)), ("Samples", count)])
 
-    if len(curves) > 1:
-        header += ("Node set",)
-    path, count = write_workbook(filename, header, rows(), meta)
+    path, count = write_workbook(filename, header, rows(), meta, transpose=transpose)
     print("Exported %d sampled rows to %s" % (count, path))

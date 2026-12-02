@@ -1,5 +1,6 @@
 """Abaqus/CAE GUI entry points and module toolbox buttons."""
 import os
+import re
 
 from abaqusGui import i18n
 from cmt_toolbox import toolbox_commands
@@ -17,7 +18,7 @@ from abaqusConstants import TIME
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, RESULT_COMPONENTS, bc_link_choices, numbered_sets
 from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
-from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, result_frames
+from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, natural_key, result_frames
 import base64
 import json
 import zlib
@@ -259,7 +260,10 @@ class ResultForm(AFXForm):
         self.y_frame = AFXStringKeyword(cmd, "yFrame", True, GLOBAL_FRAME)
         self.x = AFXStringKeyword(cmd, "xComponent", True, "U2")
         self.y = AFXStringKeyword(cmd, "yComponent", True, "RF2")
+        self.invert_x = AFXBoolKeyword(cmd, "invertX", AFXBoolKeyword.TRUE_FALSE, True, False)
+        self.invert_y = AFXBoolKeyword(cmd, "invertY", AFXBoolKeyword.TRUE_FALSE, True, False)
         if self.export:
+            self.transpose = AFXBoolKeyword(cmd, "transpose", AFXBoolKeyword.TRUE_FALSE, True, False)
             self.interval = AFXFloatKeyword(cmd, "interval", True, 1.0)
             self.filename = AFXStringKeyword(cmd, "filename", True)
 
@@ -279,10 +283,10 @@ class ResultForm(AFXForm):
         self.odb.setValue(odb_name)
         odb = session.odbs[odb_name]
         assembly = odb.rootAssembly
-        sets = ["Assembly / " + s for s in sorted(assembly.nodeSets.keys())]
-        for key in sorted(assembly.instances.keys()):
+        sets = ["Assembly / " + s for s in sorted(assembly.nodeSets.keys(), key=natural_key)]
+        for key in sorted(assembly.instances.keys(), key=natural_key):
             sets.extend("Instance / %s / %s" % (key, s)
-                        for s in sorted(assembly.instances[key].nodeSets.keys()))
+                        for s in sorted(assembly.instances[key].nodeSets.keys(), key=natural_key))
         steps = [s for s in odb.steps.keys() if odb.steps[s].domain == TIME]
         if not steps or not sets:
             dlg = AFXDataDialog(self, self.label, AFXDataDialog.CANCEL)
@@ -290,9 +294,11 @@ class ResultForm(AFXForm):
             return dlg
         dlg = AFXDataDialog(self, self.label, action | AFXDataDialog.CANCEL)
         FXLabel(dlg, "ODB: " + odb_name)
-        step, selected, x, y, xf, yf, mode = _last_axes.get(
-            odb_name, (steps[0], (), "U2", "RF2", GLOBAL_FRAME, GLOBAL_FRAME, PER_SET))
-        dropdown(dlg, "Step", self.step, steps, step)
+        step, selected, x, y, xf, yf, mode, ix, iy = _last_axes.get(
+            odb_name, (steps[0], (), "U2", "RF2", GLOBAL_FRAME, GLOBAL_FRAME, PER_SET, False, False))
+        self.invert_x.setValue(ix)
+        self.invert_y.setValue(iy)
+        dropdown(dlg, "Step", self.step, sorted(steps, key=natural_key), step)
         FXLabel(dlg, "Check reference-point sets or other node sets")
         panel = FXScrollWindow(dlg, LAYOUT_FILL_X | LAYOUT_FIX_HEIGHT, 0, 0, 0, 160)
         rows = FXVerticalFrame(panel, LAYOUT_FILL_X)
@@ -301,16 +307,19 @@ class ResultForm(AFXForm):
             check.setCheck(name in selected or len(sets) == 1)
             self.checks.append((name, check))
         dropdown(dlg, "Curves", self.mode, [PER_SET, COMBINED], mode)
-        frames = [GLOBAL_FRAME] + sorted(result_frames(session, odb_name))
-        for title, comp, csys, value, frame in (("X", self.x, self.x_frame, x, xf),
-                                                 ("Y", self.y, self.y_frame, y, yf)):
+        frames = [GLOBAL_FRAME] + sorted(result_frames(session, odb_name), key=natural_key)
+        for title, comp, csys, value, frame, invert in (
+                ("X", self.x, self.x_frame, x, xf, self.invert_x),
+                ("Y", self.y, self.y_frame, y, yf, self.invert_y)):
             row = FXHorizontalFrame(dlg)
             dropdown(row, title + " axis", comp, RESULT_COMPONENTS, value, 6)
             dropdown(row, "Frame", csys, frames, frame, 39)
+            FXCheckButton(row, "Invert " + title, invert, 0)
         FXLabel(dlg, "1/2/3 select the frame's X/Y/Z directions. Local axes are held fixed.")
         FXLabel(dlg, "Combined uses unique nodes: mean U/UR and total RF/RM.")
         if self.export:
             AFXTextField(dlg, 12, "X interval (model units)", self.interval, 0)
+            FXCheckButton(dlg, "Transpose samples (one sample per column)", self.transpose, 0)
             FXLabel(dlg, "X interval uses the selected units: model length for U, radians for UR,")
             FXLabel(dlg, "model force for RF, and force times length for RM.")
         return dlg
@@ -326,15 +335,21 @@ class ResultForm(AFXForm):
     def getNextDialog(self, previousDialog):
         if self.export:
             basename = os.path.splitext(os.path.basename(self.odb.getValue()))[0]
-            self.filename.setValue(os.path.abspath("%s_%s_vs_%s.xlsx" %
-                                   (basename, self.y.getValue(), self.x.getValue())))
-            return AFXFileSelectorDialog(self, "Save sampled curve", self.filename, None,
-                                         AFXSELECTFILE_ANY, "Excel workbook (*.xlsx)")
+            source = re.sub(r'[^\w.-]+', '_', self.selected[0].split(" / ")[-1])[:48]
+            if len(self.selected) > 1:
+                source += "_plus_%d" % (len(self.selected) - 1)
+            self.filename.setValue(os.path.abspath("%s_%s_%s_vs_%s.xlsx" %
+                                   (basename, source, self.y.getValue(), self.x.getValue())))
+            picker = AFXFileSelectorDialog(self, "Save sampled curve", self.filename, None,
+                                           AFXSELECTFILE_ANY, "Excel workbook (*.xlsx)")
+            picker.setFilename(self.filename.getValue())
+            return picker
 
     def doCustomTasks(self):
         _last_axes[self.odb.getValue()] = (self.step.getValue(), self.selected,
                                            self.x.getValue(), self.y.getValue(), self.x_frame.getValue(),
-                                           self.y_frame.getValue(), self.mode.getValue())
+                                           self.y_frame.getValue(), self.mode.getValue(),
+                                           self.invert_x.getValue(), self.invert_y.getValue())
 
 
 window = getAFXApp().getAFXMainWindow()

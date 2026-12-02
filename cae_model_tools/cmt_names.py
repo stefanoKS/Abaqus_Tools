@@ -17,6 +17,11 @@ PER_SET = "One curve per set"
 COMBINED = "Combine selected nodes"
 
 
+def natural_key(name):
+    return tuple(int(s) if i % 2 else s.casefold()
+                 for i, s in enumerate(re.split(r"([0-9]+)", name)))
+
+
 def result_frames(session, odb_name):
     """Read ODB and session-created datums without modifying the database."""
     def cartesian(assembly, scope):

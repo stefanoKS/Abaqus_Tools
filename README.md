@@ -78,9 +78,11 @@ If a material already exists in the model, its current definition is used. A mat
 
 ### Plot Motion and Reactions
 
-Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step, and check one or more assembly or instance node sets. To compare reference points, check a single-node set for each RP and choose **One curve per set**. **Combine selected nodes** produces one curve using the union of all checked sets. A node in two sets counts once. Each axis uses the aggregation below.
+Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step, and check one or more assembly or instance node sets. To compare reference points, check a single-node set for each RP and choose **One curve per set**. **Combine selected nodes** produces one curve using the union of all checked sets. A node in two sets counts once. Each axis uses the aggregation below. Numbered selections appear in natural order, such as BODY_1, BODY_2, …, BODY_10.
 
 Choose a component and **Frame** independently for X and Y. Both frames default to **Global**, with **X = U2** and **Y = RF2**. For a tilted hinge, select its Cartesian CSYS for both frames, then choose **X = UR3** and **Y = RM3** to plot rotation and reaction moment along hinge Z. Suffixes 1, 2 and 3 select local X, Y and Z. For a force–displacement curve along local X, choose **U1** and **RF1** in that frame.
+
+**Invert X** and **Invert Y** reverse the sign of each selected component independently, after projection. To display negative closing rotation and negative reaction moment as positive, check both. A reversal in the underlying motion or load still appears as a sign change. Axis titles and Excel headers show the minus sign, and the export dialog recalls the plot settings for that ODB.
 
 The frame list includes Cartesian datums stored in the ODB and datums created in the current Visualization session. If the desired CSYS is absent, create a fixed Cartesian coordinate system in Visualization and reopen the tool. The projection is the signed dot product of the global nodal vector with the selected unit direction. The direction is held fixed throughout the step. For finite rotations, projected UR is a rotation-vector component in radians. It gives the hinge angle for rotation about that fixed axis.
 
@@ -101,7 +103,7 @@ Click **Export Motion and Reactions to Excel** in Visualization. Confirm the ste
 
 The default interval of **1** uses the units of X. For displacement in a millimetre model this gives one row per millimetre crossed. For **UR** the default is one radian. Enter **0.01745329252** to sample approximately every degree, with the exported X values still in radians. The grid is anchored at zero and extends in both directions. Between saved frames the tool interpolates Y and step time linearly. Loading and unloading crossings are exported separately, in time order. During a hold exactly on the grid, the final Y is also recorded if it changed. Off-grid endpoints are omitted. Choose a smaller interval to resolve a short excursion.
 
-Each curve is sampled independently using its projected X values. The **Samples** sheet contains X, Y and step time, plus a node-set column when exporting separate curves together. The **Selection** sheet records the source ODB, step, set, axes, interval and number of paired frames.
+Each curve is sampled independently after projection and sign inversion. The **Samples** sheet identifies the source node set alongside every X, Y and step time, including single-RP exports. Combined curves list the contributing sets. The suggested filename includes the first set name and the number of additional sets. By default each sample occupies one row. Check **Transpose samples (one sample per column)** to put X, Y, step time and node set down column A, with samples across the remaining columns. This layout fits up to 16,383 samples per workbook. The **Selection** sheet records the source ODB, step, set, axes, interval and number of paired frames.
 
 The rotation and moment tools were checked against a solved Abaqus/Standard cantilever beam with a prescribed tip rotation of 0.1 rad. Exporting UR3 against RM3 at 0.025 rad produced five samples, including zero and the final rotation.
 
