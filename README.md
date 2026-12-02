@@ -86,12 +86,12 @@ Choose a component and **Frame** independently for X and Y. Both frames default 
 
 **Invert X** and **Invert Y** reverse the sign of each selected component independently, after projection. To display negative closing rotation and negative reaction moment as positive, check both. A reversal in the underlying motion or load still appears as a sign change. Axis titles and Excel headers show the minus sign, and the export dialog recalls the plot settings for that ODB.
 
-The frame list includes Cartesian datums stored in the ODB and datums created in the current Visualization session. If the desired CSYS is absent, create a fixed Cartesian coordinate system in Visualization and reopen the tool. The projection is the signed dot product of the global nodal vector with the selected unit direction. The direction is held fixed throughout the step. For finite rotations, projected UR is a rotation-vector component in radians. It gives the hinge angle for rotation about that fixed axis.
+The frame list includes Cartesian datums stored in the ODB and datums created in the current Visualization session. If the desired CSYS is absent, create a fixed Cartesian coordinate system in Visualization and reopen the tool. The projection is the signed dot product of the global nodal vector with the selected unit direction. The direction is held fixed throughout the step. For finite rotations, projected UR is a rotation-vector component converted from ODB radians to degrees on either plot or export axis. It gives the hinge angle for rotation about that fixed axis.
 
 | Quantity | Value for the selected set | Units |
 | --- | --- | --- |
 | U, displacement | Mean nodal component | Length |
-| UR, rotation | Mean nodal component | Radians |
+| UR, rotation | Mean nodal component | Degrees |
 | RF, reaction force | Signed sum of nodal components | Force |
 | RM, reaction moment | Signed sum of nodal components | Force × length |
 
@@ -103,13 +103,13 @@ The plot uses saved nodal field output in ODB coordinates. It pairs the axes in 
 
 Click **Export Motion and Reactions to Excel** in Visualization. Confirm the step, set and axes, enter a positive **X interval**, click **Continue**, then choose the output workbook. The export can be used directly or after plotting. It writes an Excel **.xlsx** file using the Abaqus Python runtime.
 
-The default interval of **1** uses the units of X. For displacement in a millimetre model this gives one row per millimetre crossed. For **UR** the default is one radian. Enter **0.01745329252** to sample approximately every degree, with the exported X values still in radians. The grid is anchored at zero and extends in both directions. Between saved frames the tool interpolates Y and step time linearly. Loading and unloading crossings are exported separately, in time order. During a hold exactly on the grid, the final Y is also recorded if it changed. Off-grid endpoints are omitted. Choose a smaller interval to resolve a short excursion.
+The default interval of **1** uses the units of X. For displacement in a millimetre model this gives one row per millimetre crossed. For **UR**, enter **1** to sample every degree or **0.5** for half-degree spacing. The grid is anchored at zero and extends in both directions. Between saved frames the tool interpolates Y and step time linearly. Loading and unloading crossings are exported separately, in time order. During a hold exactly on the grid, the final Y is also recorded if it changed. Off-grid endpoints are omitted. Choose a smaller interval to resolve a short excursion.
 
 The **Samples** sheet defaults to **Group X/Y columns by node set**. With **One curve per set**, columns A/B contain the first set's X and Y, C/D contain the second set's X and Y, and so on. Each header includes the signed component and full set name. Each pair follows its own projected X grid in time order. Shorter curves leave blank cells at the bottom of their pair. **Combine selected nodes** exports one pair for the combined curve.
 
 Clear **Group X/Y columns by node set** to export the stacked table with X, Y, step time and node set for every sample. **Transpose samples** works with either layout. For grouped data it puts each set's X and Y on consecutive rows, with samples across columns (up to 16,383 samples per curve). The **Selection** sheet records the ODB, step, sets, frames, axes, interval and sample counts.
 
-The rotation and moment tools were checked against a solved Abaqus/Standard cantilever beam with a prescribed tip rotation of 0.1 rad. Exporting UR3 against RM3 at 0.025 rad produced five samples, including zero and the final rotation.
+The rotation and moment tools were checked against a solved Abaqus/Standard cantilever beam with a prescribed tip rotation of 0.1 rad. That 0.1 rad tip rotation corresponds to approximately 5.73° in the plot and export tools.
 
 ### Generate Implicit Steps and Generate Explicit Steps
 

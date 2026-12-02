@@ -12,9 +12,13 @@ from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, RESULT_COMPONENTS, result
 from cmt_xlsx import grid_rows, write_workbook
 
 
+def _component_label(component, invert):
+    return ("-" if invert else "") + component + (" [deg]" if component.startswith("UR") else "")
+
+
 def _axis(component, frame, invert=False):
-    return "%s%s (%s, %s)" % ("-" if invert else "", component, frame,
-                               "total" if component[:-1] in ("RF", "RM") else "mean")
+    return "%s (%s, %s)" % (_component_label(component, invert), frame,
+                            "total" if component[:-1] in ("RF", "RM") else "mean")
 
 
 def _field_indices(frame, component, direction):
@@ -80,7 +84,10 @@ def _aggregate(nodal, component, invert):
     total = math.fsum(nodal.values())
     if invert:
         total = -total
-    return total if component[:-1] in ("RF", "RM") else total / len(nodal)
+    if component[:-1] in ("RF", "RM"):
+        return total
+    mean = total / len(nodal)
+    return math.degrees(mean) if component.startswith("UR") else mean
 
 
 def _curves(odbName, stepName, nodeSet, xComponent, yComponent, xFrame, yFrame, mode,
@@ -167,7 +174,7 @@ def export_ur(odbName, stepName, nodeSet, xComponent, yComponent, interval, file
     header = (_axis(xComponent, xFrame, invertX), _axis(yComponent, yFrame, invertY), "Step time", "Node set")
     names = [nodeSet] if isinstance(nodeSet, str) else list(dict.fromkeys(nodeSet))
     meta = [("ODB", odbName), ("Step", stepName), ("Mode", mode), ("X", header[0]),
-            ("Y", header[1]), ("X interval (model units)", interval)]
+            ("Y", header[1]), ("X interval (deg)" if xComponent.startswith("UR") else "X interval (model units)", interval)]
     meta.extend(("Node set", s) for s in names)
 
     def samples(selection):
@@ -194,7 +201,7 @@ def export_ur(odbName, stepName, nodeSet, xComponent, yComponent, interval, file
             yield tuple(value for sample in row for value in sample[:2])
 
     if groupSets:
-        fields = (("-" if invertX else "") + xComponent, ("-" if invertY else "") + yComponent)
+        fields = (_component_label(xComponent, invertX), _component_label(yComponent, invertY))
         header = tuple("%s | %s" % (field, source_label(s)) for s in curves for field in fields)
         rows = paired_rows()
     else:

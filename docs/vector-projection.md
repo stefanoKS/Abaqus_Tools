@@ -22,7 +22,7 @@ Suppose local Z points from (0, 0, 0) toward (3, 4, 0). The direction has length
 | --- | --- | --- |
 | U · displacement | (2, 6, 0) mm | U3 = +6 mm |
 | RF · reaction force | (30, 40, 12) N | RF3 = +50 N |
-| UR · rotation | (−0.06, −0.08, 0) rad | UR3 = −0.10 rad |
+| UR · rotation | (−0.06, −0.08, 0) rad | UR3 ≈ −5.73° |
 | RM · reaction moment | (−30, −40, 10) N·mm | RM3 = −50 N·mm |
 
 ## See the projection in three dimensions
@@ -48,7 +48,7 @@ For a moment or rotation, point your right thumb along +e. Your curled fingers i
 1. Open the ODB in **Visualization → Plot Motion and Reactions**. Choose a time-domain step and check the node sets for your reference points (RPs). Use one single-node set per RP to compare their curves.
 2. For **force versus deflection** along a guide’s local X, choose **X axis = U1** and **Y axis = RF1**. For **moment versus rotation** about a hinge’s local Z, choose **X axis = UR3** and **Y axis = RM3**.
 3. Select the guide or hinge CSYS in **both Frame dropdowns**. The X and Y dropdowns control the horizontal and vertical graph axes. Component suffixes 1, 2 and 3 select local X, Y and Z. If the datum is missing, create a fixed Cartesian CSYS in Visualization and reopen the tool.
-4. Choose **One curve per set** to compare RPs. **Combine selected nodes** counts each unique node once, averages U and UR, and sums RF and RM. In the worked example, checking both **Invert X** and **Invert Y** displays the rotation/moment point at (+0.10 rad, +50 N·mm).
+4. Choose **One curve per set** to compare RPs. **Combine selected nodes** counts each unique node once, averages U and UR, and sums RF and RM. In the worked example, checking both **Invert X** and **Invert Y** displays the rotation/moment point at (+5.73°, +50 N·mm).
 
 ### Reading a hinge moment
 
@@ -60,8 +60,8 @@ The vector **r[i] − r[O]** points from O to the force application point. The t
 
 ### Rotation and output checks
 
-The tool holds the projection axis fixed throughout the step. For rotation about a single fixed hinge axis, projected UR gives the signed hinge angle in radians. For finite rotations about changing axes it gives a component of the reported rotation vector. Extracting a joint angle in that case requires the bodies’ relative orientations and a specified rotation convention.
+The tool holds the projection axis fixed throughout the step. For rotation about a single fixed hinge axis, the tool converts the signed hinge angle from ODB radians to degrees after projection (degrees = radians × 180 / π). For finite rotations about changing axes it gives a component of the reported rotation vector. Extracting a joint angle in that case requires the bodies’ relative orientations and a specified rotation convention.
 
-Projection needs all three global components of each selected nodal **field output** at the chosen nodes. X and Y are paired at the same saved frame. When exporting a rotation curve to Excel, an X interval of **0.0174533 rad** samples approximately every **1°**. [Abaqus documentation on nodal output directions](https://docs.software.vt.edu/abaqusv2026/English/SIMACAEOUTRefMap/simaout-c-dboutput-nodaloutput.htm)
+Projection needs all three global components of each selected nodal **field output** at the chosen nodes. X and Y are paired at the same saved frame. When exporting a rotation curve to Excel, an X interval of **1** samples every **1°**. [Abaqus documentation on nodal output directions](https://docs.software.vt.edu/abaqusv2026/English/SIMACAEOUTRefMap/simaout-c-dboutput-nodaloutput.htm)
 
-**Hinge-angle check.** With local Z aligned to (0.008727, 0.064529, 0.997878) and global UR equal to (−0.001523, −0.011263, −0.174163) rad, the dot product is approximately −0.174533 rad (−10°). **Invert X** displays this closing rotation at +0.174533 rad.
+**Hinge-angle check.** With local Z aligned to (0.008727, 0.064529, 0.997878) and global UR equal to (−0.001523, −0.011263, −0.174163) rad, the dot product is approximately −0.174533 rad (−10°). **Invert X** displays this closing rotation at approximately +10°.

@@ -317,12 +317,13 @@ class ResultForm(AFXForm):
             dropdown(row, "Frame", csys, frames, frame, 39)
             FXCheckButton(row, "Invert " + title, invert, 0)
         FXLabel(dlg, "1/2/3 select the frame's X/Y/Z directions. Local axes are held fixed.")
+        FXLabel(dlg, "UR angles on either axis are in degrees.")
         FXLabel(dlg, "Combined uses unique nodes: mean U/UR and total RF/RM.")
         if self.export:
-            AFXTextField(dlg, 12, "X interval (model units)", self.interval, 0)
+            AFXTextField(dlg, 12, "X interval (X-axis units)", self.interval, 0)
             FXCheckButton(dlg, "Group X/Y columns by node set", self.group_sets, 0)
             FXCheckButton(dlg, "Transpose samples (one sample per column)", self.transpose, 0)
-            FXLabel(dlg, "X interval uses the selected units: model length for U, radians for UR,")
+            FXLabel(dlg, "X interval uses the selected units: model length for U, degrees for UR,")
             FXLabel(dlg, "model force for RF, and force times length for RM.")
         return dlg
 
