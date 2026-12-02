@@ -78,7 +78,11 @@ If a material already exists in the model, its current definition is used. A mat
 
 ### Plot Motion and Reactions
 
-Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step and an assembly or instance node set, then select X and Y independently. Both axes offer components 1, 2 and 3 of each quantity below. The defaults are **X = U2** and **Y = RF2**. For a moment–rotation curve about axis 3, choose **X = UR3** and **Y = RM3**.
+Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step, and check one or more assembly or instance node sets. To compare reference points, check a single-node set for each RP and choose **One curve per set**. **Combine selected nodes** produces one curve using the union of all checked sets. A node in two sets counts once. Each axis uses the aggregation below.
+
+Choose a component and **Frame** independently for X and Y. Both frames default to **Global**, with **X = U2** and **Y = RF2**. For a tilted hinge, select its Cartesian CSYS for both frames, then choose **X = UR3** and **Y = RM3** to plot rotation and reaction moment along hinge Z. Suffixes 1, 2 and 3 select local X, Y and Z. For a force–displacement curve along local X, choose **U1** and **RF1** in that frame.
+
+The frame list includes Cartesian datums stored in the ODB and datums created in the current Visualization session. If the desired CSYS is absent, create a fixed Cartesian coordinate system in Visualization and reopen the tool. The projection is the signed dot product of the global nodal vector with the selected unit direction. The direction is held fixed throughout the step. For finite rotations, projected UR is a rotation-vector component in radians. It gives the hinge angle for rotation about that fixed axis.
 
 | Quantity | Value for the selected set | Units |
 | --- | --- | --- |
@@ -89,7 +93,7 @@ Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a
 
 For torque about a reference point, select its single-node set if the model reports the reaction there. Summing RM across several nodes only adds the recorded nodal moments. A resultant about a common origin would also require the moment arms of the reaction forces.
 
-The plot uses saved nodal field output in ODB coordinates. It pairs the axes in the same frame, in step order, so unloading and changes at fixed X remain visible. Select nodes with rotational degrees of freedom for UR or RM, such as a beam node or a coupled reference point. The ODB must contain the selected components as nodal **field output** at matching times. Frames missing either selected field are skipped. Incomplete node coverage in a paired frame is reported. Each run creates a new XY plot and XY data object.
+The plot uses saved nodal field output in ODB coordinates. It pairs the axes in the same frame, in step order, so unloading and changes at fixed X remain visible. Select nodes with rotational degrees of freedom for UR or RM, such as a beam node or a coupled reference point. The ODB must contain the selected components as nodal **field output** at matching times. Frames missing either selected field are skipped. Incomplete node coverage in a paired frame is reported. Each run creates one XY plot with an XY data object per curve. A local projection requires all three nodal field components of the selected vector.
 
 ### Export Motion and Reactions to Excel
 
@@ -97,7 +101,7 @@ Click **Export Motion and Reactions to Excel** in Visualization. Confirm the ste
 
 The default interval of **1** uses the units of X. For displacement in a millimetre model this gives one row per millimetre crossed. For **UR** the default is one radian. Enter **0.01745329252** to sample approximately every degree, with the exported X values still in radians. The grid is anchored at zero and extends in both directions. Between saved frames the tool interpolates Y and step time linearly. Loading and unloading crossings are exported separately, in time order. During a hold exactly on the grid, the final Y is also recorded if it changed. Off-grid endpoints are omitted. Choose a smaller interval to resolve a short excursion.
 
-The **Samples** sheet contains X, Y and step time. The **Selection** sheet records the source ODB, step, set, axes, interval and number of paired frames.
+Each curve is sampled independently using its projected X values. The **Samples** sheet contains X, Y and step time, plus a node-set column when exporting separate curves together. The **Selection** sheet records the source ODB, step, set, axes, interval and number of paired frames.
 
 The rotation and moment tools were checked against a solved Abaqus/Standard cantilever beam with a prescribed tip rotation of 0.1 rad. Exporting UR3 against RM3 at 0.025 rad produced five samples, including zero and the final rotation.
 

@@ -17,6 +17,7 @@ from abaqusConstants import TIME
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, RESULT_COMPONENTS, bc_link_choices, numbered_sets
 from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
+from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, result_frames
 import base64
 import json
 import zlib
@@ -252,7 +253,10 @@ class ResultForm(AFXForm):
         cmd = AFXGuiCommand(self, method, "cmt_results")
         self.odb = AFXStringKeyword(cmd, "odbName", True)
         self.step = AFXStringKeyword(cmd, "stepName", True)
-        self.region = AFXStringKeyword(cmd, "nodeSet", True)
+        self.regions = AFXObjectKeyword(cmd, "nodeSet", True)
+        self.mode = AFXStringKeyword(cmd, "mode", True, PER_SET)
+        self.x_frame = AFXStringKeyword(cmd, "xFrame", True, GLOBAL_FRAME)
+        self.y_frame = AFXStringKeyword(cmd, "yFrame", True, GLOBAL_FRAME)
         self.x = AFXStringKeyword(cmd, "xComponent", True, "U2")
         self.y = AFXStringKeyword(cmd, "yComponent", True, "RF2")
         if self.export:
@@ -261,6 +265,7 @@ class ResultForm(AFXForm):
 
     def getFirstDialog(self):
         self.setModal(True)
+        self.checks = []
         vp = session.viewports[getCurrentContext()["viewportName"]]
         odb_name = vp.odbDisplay.name
         keys = list(session.odbs.keys())
@@ -285,18 +290,38 @@ class ResultForm(AFXForm):
             return dlg
         dlg = AFXDataDialog(self, self.label, action | AFXDataDialog.CANCEL)
         FXLabel(dlg, "ODB: " + odb_name)
-        default_set = next((s for s in sets if not s.split(" / ")[-1].startswith(" ")), sets[0])
-        step, region, x, y = _last_axes.get(odb_name, (steps[0], default_set, "U2", "RF2"))
+        step, selected, x, y, xf, yf, mode = _last_axes.get(
+            odb_name, (steps[0], (), "U2", "RF2", GLOBAL_FRAME, GLOBAL_FRAME, PER_SET))
         dropdown(dlg, "Step", self.step, steps, step)
-        dropdown(dlg, "Node set", self.region, sets, region)
-        dropdown(dlg, "X axis", self.x, RESULT_COMPONENTS, x)
-        dropdown(dlg, "Y axis", self.y, RESULT_COMPONENTS, y)
-        FXLabel(dlg, "U and UR use the node-set mean. RF and RM use the signed sum.")
+        FXLabel(dlg, "Check reference-point sets or other node sets")
+        panel = FXScrollWindow(dlg, LAYOUT_FILL_X | LAYOUT_FIX_HEIGHT, 0, 0, 0, 160)
+        rows = FXVerticalFrame(panel, LAYOUT_FILL_X)
+        for name in sets:
+            check = FXCheckButton(rows, name.replace("&", "&&"))
+            check.setCheck(name in selected or len(sets) == 1)
+            self.checks.append((name, check))
+        dropdown(dlg, "Curves", self.mode, [PER_SET, COMBINED], mode)
+        frames = [GLOBAL_FRAME] + sorted(result_frames(session, odb_name))
+        for title, comp, csys, value, frame in (("X", self.x, self.x_frame, x, xf),
+                                                 ("Y", self.y, self.y_frame, y, yf)):
+            row = FXHorizontalFrame(dlg)
+            dropdown(row, title + " axis", comp, RESULT_COMPONENTS, value, 6)
+            dropdown(row, "Frame", csys, frames, frame, 39)
+        FXLabel(dlg, "1/2/3 select the frame's X/Y/Z directions. Local axes are held fixed.")
+        FXLabel(dlg, "Combined uses unique nodes: mean U/UR and total RF/RM.")
         if self.export:
             AFXTextField(dlg, 12, "X interval (model units)", self.interval, 0)
             FXLabel(dlg, "X interval uses the selected units: model length for U, radians for UR,")
             FXLabel(dlg, "model force for RF, and force times length for RM.")
         return dlg
+
+    def doCustomChecks(self):
+        self.selected = tuple(name for name, check in self.checks if check.getCheck())
+        if not self.selected:
+            showAFXErrorDialog(getAFXApp().getAFXMainWindow(), "Check at least one node set.")
+            return False
+        self.regions.setValue(ascii(self.selected))
+        return True
 
     def getNextDialog(self, previousDialog):
         if self.export:
@@ -307,8 +332,9 @@ class ResultForm(AFXForm):
                                          AFXSELECTFILE_ANY, "Excel workbook (*.xlsx)")
 
     def doCustomTasks(self):
-        _last_axes[self.odb.getValue()] = (self.step.getValue(), self.region.getValue(),
-                                           self.x.getValue(), self.y.getValue())
+        _last_axes[self.odb.getValue()] = (self.step.getValue(), self.selected,
+                                           self.x.getValue(), self.y.getValue(), self.x_frame.getValue(),
+                                           self.y_frame.getValue(), self.mode.getValue())
 
 
 window = getAFXApp().getAFXMainWindow()

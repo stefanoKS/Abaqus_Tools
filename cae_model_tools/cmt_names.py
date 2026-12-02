@@ -12,6 +12,21 @@ NO_CSYS = "<No CSYS link>"
 MOTION_STEPS = ("StaticStep", "ImplicitDynamicsStep", "ExplicitDynamicsStep")
 RESULT_COMPONENTS = tuple(family + str(axis) for family in ("U", "UR", "RF", "RM")
                           for axis in (1, 2, 3))
+GLOBAL_FRAME = "Global"
+PER_SET = "One curve per set"
+COMBINED = "Combine selected nodes"
+
+
+def result_frames(session, odb_name):
+    """Read ODB and session-created datums without modifying the database."""
+    def cartesian(assembly, scope):
+        return {scope + " / " + name: datum for name, datum in assembly.datumCsyses.items()
+                if str(datum.coordSysType) == "CARTESIAN"}
+
+    frames = cartesian(session.odbs[odb_name].rootAssembly, "ODB")
+    if odb_name in session.scratchOdbs:
+        frames.update(cartesian(session.scratchOdbs[odb_name].rootAssembly, "Session"))
+    return frames
 
 
 def numbered_sets(names):

@@ -64,7 +64,7 @@ def _sheet(book, number, rows):
             if count > 1048576:
                 raise ValueError("Too many samples for one Excel sheet. Increase the X interval.")
             cells = []
-            for letter, value in zip("ABC", row):
+            for letter, value in zip("ABCD", row):
                 ref = letter + str(count)
                 if isinstance(value, str):
                     cells.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' %

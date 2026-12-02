@@ -44,9 +44,9 @@ def toolbox_commands(japanese):
                 "Import Materials and Solid Sections", "Import checked library materials and create matching homogeneous solid sections.",
                 "材料と均質ソリッド断面を読み込み", "ライブラリで選んだ材料を読み込み、各材料と同じ名前の均質ソリッド断面を作成します。"),
         command("plot_ur", ("Visualization",),
-                "Plot Motion and Reactions", "Plot U, UR, RF or RM components for a node set, with independent X and Y axes.",
-                "変位・回転と反力・反モーメントをプロット", "節点セットを選び、U、UR、RF、RM の成分を横軸と縦軸に指定してグラフを作成します。"),
+                "Plot Motion and Reactions", "Compare or combine node sets and project U, UR, RF or RM onto local axes.",
+                "変位・回転と反力・反モーメントをプロット", "複数の節点セットを比較・集計し、局所軸に投影した変位や反力などをプロットします。"),
         command("export_ur", ("Visualization",),
-                "Export Motion and Reactions to Excel", "Export the curve to Excel at the specified X interval.",
-                "変位・回転と反力・反モーメントを Excel に出力", "指定した横軸の間隔で曲線を補間し、Excel ファイルに出力します。"),
+                "Export Motion and Reactions to Excel", "Export selected curves to Excel at a fixed interval along the projected X axis.",
+                "変位・回転と反力・反モーメントを Excel に出力", "選択した曲線を投影後の横軸に沿って一定間隔で補間し、Excel に出力します。"),
     )
