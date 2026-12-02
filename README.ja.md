@@ -12,6 +12,10 @@ Abaqus/CAE のモデル作成と結果処理に使える 14 個のツールで�
 
 インストール先は通常 `%USERPROFILE%\abaqus_plugins\cae_model_tools` です。`HOME` 環境変数を設定している場合は `%HOME%\abaqus_plugins\cae_model_tools` になります。手動で導入するときは、この場所に `cae_model_tools` フォルダーごとコピーしてください。アンインストールするには、CAE を閉じてこのフォルダーを削除します。
 
+## フォルダーから Abaqus/CAE を起動
+
+`windows/explorer-menu/install-menu.cmd` をダブルクリックすると、エクスプローラーの右クリックメニューに **Open Abaqus/CAE here** が追加されます。プロジェクトフォルダーまたはフォルダー内の余白を右クリックして選ぶと、その場所を作業ディレクトリとして CAE が起動します。Windows 11 では必要に応じて **その他のオプションを表示** を開いてください。[インストール・削除手順（英語・日本語、A4 PDF）](output/pdf/open-abaqus-cae-here.pdf)
+
 ## アイコンと機能
 
 | アイコン | コマンド | モジュール | 機能 |

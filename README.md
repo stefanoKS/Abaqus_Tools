@@ -14,6 +14,10 @@ Hover over a toolbox icon to see its name and a short explanation in the active 
 
 For manual installation, copy the entire `cae_model_tools` folder into `%USERPROFILE%\abaqus_plugins\`. If the site sets the `HOME` environment variable, use `%HOME%\abaqus_plugins\`. The registration file should be at `abaqus_plugins\cae_model_tools\cae_model_tools_plugin.py`. CAE supplies the Python runtime. To uninstall, close CAE and remove that plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
 
+## Open Abaqus/CAE from a folder
+
+Double-click `windows/explorer-menu/install-menu.cmd` to add **Open Abaqus/CAE here** to your Windows account. Right-click a project folder or the empty space inside it, then choose the command. On Windows 11, open **Show more options** if needed. CAE starts a new session in that folder. [English / 日本語 installation and removal guide (A4 PDF)](output/pdf/open-abaqus-cae-here.pdf)
+
 ## Commands
 
 | Icon | Command | Module | Action |
