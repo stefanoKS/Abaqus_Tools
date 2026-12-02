@@ -78,6 +78,8 @@ If a material already exists in the model, its current definition is used. A mat
 
 ### Plot Motion and Reactions
 
+[How vector projection works](docs/vector-projection.md) · [A4 PDF](output/pdf/vector-projection-en.pdf)
+
 Open the ODB in **Visualization**. Click **Plot Motion and Reactions**, choose a time-domain step, and check one or more assembly or instance node sets. To compare reference points, check a single-node set for each RP and choose **One curve per set**. **Combine selected nodes** produces one curve using the union of all checked sets. A node in two sets counts once. Each axis uses the aggregation below. Numbered selections appear in natural order, such as BODY_1, BODY_2, …, BODY_10.
 
 Choose a component and **Frame** independently for X and Y. Both frames default to **Global**, with **X = U2** and **Y = RF2**. For a tilted hinge, select its Cartesian CSYS for both frames, then choose **X = UR3** and **Y = RM3** to plot rotation and reaction moment along hinge Z. Suffixes 1, 2 and 3 select local X, Y and Z. For a force–displacement curve along local X, choose **U1** and **RF1** in that frame.

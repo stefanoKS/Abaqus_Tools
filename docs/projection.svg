@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="550" height="125" viewBox="0 0 550 125" role="img" aria-label="Orthogonal projection">
+<rect width="550" height="125" rx="7" fill="#eef6f6"/>
+<g stroke-linecap="round" fill="none">
+<path d="M55 94 H480" stroke="#526a74" stroke-width="2"/><path d="m468 88 12 6-12 6" stroke="#526a74" stroke-width="2"/>
+<path d="M55 94 328 21" stroke="#124660" stroke-width="4"/><path d="m312 19 16 2-11 10" stroke="#124660" stroke-width="4"/>
+<path d="M328 25 V94 M314 94 V80 H328" stroke="#75898b" stroke-dasharray="4 4"/>
+<path d="M55 94 H327 m-13 -6 13 6-13 6" stroke="#00786f" stroke-width="4"/></g>
+<circle cx="55" cy="94" r="4" fill="#124660"/>
+<g font-family="Arial,sans-serif" font-size="18" font-style="italic">
+<text x="345" y="30" fill="#124660">v</text><text x="492" y="99" fill="#526a74">e</text><text x="167" y="116" fill="#00665e">(v · e)e</text></g></svg>

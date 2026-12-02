@@ -64,6 +64,8 @@ Abaqus/CAE のモデル作成と結果処理に使える 14 個のツールで�
 
 ## グラフと Excel 出力
 
+[ベクトル投影の計算方法とヒンジの例](docs/vector-projection.ja.md) · [A4 版 PDF](output/pdf/vector-projection-ja.pdf)
+
 ODB を開き、結果表示モジュールでステップと節点セットを選択します。X 軸と Y 軸にはそれぞれ U、UR、RF、RM の 1 ～ 3 成分を指定できます。既定は **X = U2、Y = RF2** です。軸 3 回りの回転と反モーメントの関係なら **X = UR3、Y = RM3** を選びます。
 
 参照点を比較するときは、各参照点を含む節点セットにチェックを付けます。**One curve per set** はセットごとに曲線を作成します。**Combine selected nodes** は全セットをまとめて 1 本の曲線にし、複数のセットに含まれる同じ節点は 1 回だけ集計します。セット名は BODY_1、BODY_2、…、BODY_10 のように番号順で表示されます。
