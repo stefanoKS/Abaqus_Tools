@@ -25,6 +25,24 @@ Suppose local Z points from (0, 0, 0) toward (3, 4, 0). The direction has length
 | UR · rotation | (−0.06, −0.08, 0) rad | UR3 = −0.10 rad |
 | RM · reaction moment | (−30, −40, 10) N·mm | RM3 = −50 N·mm |
 
+## See the projection in three dimensions
+
+Suppose the reference point reports **RF = (7, 6, 4) N** in global XYZ. The local Z axis points along **d = (1, 2, 2)**, so it tilts away from all three global axes. In both views below, O is the common tail of the vectors, F is the force tip, and P is the foot of the perpendicular on the tilted axis.
+
+![A: global XYZ view of force OF and its projection OP on a tilted local axis. B: face-on view of the same triangle, with OP equal to 9 N.](projection-3d.svg)
+
+**A · Global XYZ view.** Follow the blue arrow from O to F. Drop a perpendicular from F to the green axis +e to find P. The green arrow OP is the projected force. The fine gray dotted lines show height above the global XY grid. The orange dashed line measures the perpendicular component.
+
+**B · Look straight at triangle OPF.** Rotate the view until the plane containing both vectors faces you. The square marks the true 90° angle at P. The full force has length 10.05 N, with 9 N along the tilted axis and 4.47 N perpendicular to it.
+
+### From the drawing to the CAE value
+
+1. **Normalize the direction.** The length of (1, 2, 2) is 3. The unit direction is **e = (1/3, 2/3, 2/3)**.
+2. **Read the signed length OP.** The dot product gives **RF · e = (7 + 12 + 8) / 3 = +9 N**. Select **RF3** with this CSYS as the frame to plot +9 N. The same RF3 dropdown with **Global** selected gives +4 N.
+3. **Reconstruct the arrows.** The green vector is **9e = (3, 6, 6) N**. The orange segment from P to F is **(7, 6, 4) − (3, 6, 6) = (4, 0, −2) N**. Its dot product with e is zero, confirming that the segment is perpendicular in 3D.
+
+For a moment or rotation, point your right thumb along +e. Your curled fingers indicate positive rotation about that axis. If a hinge rotation vector points opposite +e, its projected UR is negative. **Invert X** reverses the displayed sign when UR is on the horizontal axis.
+
 ## Set up a curve in Abaqus/CAE
 
 1. Open the ODB in **Visualization → Plot Motion and Reactions**. Choose a time-domain step and check the node sets for your reference points (RPs). Use one single-node set per RP to compare their curves.
