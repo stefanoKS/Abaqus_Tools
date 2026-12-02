@@ -1,6 +1,9 @@
 """Abaqus/CAE GUI entry points and module toolbox buttons."""
 import os
 
+from abaqusGui import i18n
+from cmt_toolbox import toolbox_commands
+
 from abaqusGui import (AFXBoolKeyword, AFXComboBox, AFXDataDialog, AFXFloatKeyword,
                        AFXFileSelectorDialog, AFXSELECTFILE_ANY,
                        AFXForm, AFXGuiCommand, AFXIntKeyword, AFXStringKeyword,
@@ -19,22 +22,12 @@ import json
 import zlib
 
 
-TOOLS = (
-    ("implicit_steps", "Generate Implicit Steps", ("Assembly",)),
-    ("explicit_steps", "Generate Explicit Steps", ("Assembly",)),
-    ("create_rp", "Create Part Reference Point", ("Part",)),
-    ("rename_rp", "Rename Part Reference Point", ("Part",)),
-    ("edit_parts", "Edit Multiple Parts", ("Part",)),
-    ("create_job", "Create Model Job", ("Assembly",)),
-    ("mesh_all", "Mesh All Parts", ("Part", "Assembly")),
-    ("empty_sets", "Create Numbered Empty Sets", ("Assembly",)),
-    ("empty_bcs", "Create Numbered Blank BCs", ("Load",)),
-    ("clip_bcs", "Move Clips to Targets", ("Assembly",)),
-    ("friction_properties", "Create Friction Properties", ("Interaction",)),
-    ("library_sections", "Import Materials and Solid Sections", ("Property",)),
-    ("plot_ur", "Plot Motion and Reactions", ("Visualization",)),
-    ("export_ur", "Export Motion and Reactions to Excel", ("Visualization",)),
-)
+# The launcher can report ja_JP even when CAE loads its English interface.
+JAPANESE = i18n.tr("Part") == "パート"
+TOOLS = toolbox_commands(JAPANESE)
+MENU = "モデルツール" if JAPANESE else "Model Tools"
+PLUGINS = "プラグイン" if JAPANESE else "Plug-ins"
+REFERENCE_POINT = "ツール->参照点" if JAPANESE else "Tools->Reference Point"
 
 
 def dropdown(dialog, label, keyword, choices, preferred, width=24):
@@ -321,14 +314,14 @@ class ResultForm(AFXForm):
 window = getAFXApp().getAFXMainWindow()
 toolset = window.getPluginToolset()
 icons = {}
-for method, label, modules in TOOLS:
+for method, label, description, modules in TOOLS:
     icons[method] = afxCreateIcon(os.path.join(os.path.dirname(__file__), "icons", method + ".png"))
     if method == "create_rp":
         continue  # The toolbox button uses the existing Tools menu command.
     if method == "rename_rp":
-        toolset.registerKernelMenuButton(buttonText="Model Tools|" + label,
+        toolset.registerKernelMenuButton(buttonText=MENU + "|" + label,
                                          moduleName="cmt_kernel", functionName="rename_rp()",
-                                         icon=icons[method], applicableModules=modules)
+                                         icon=icons[method], description=description, applicableModules=modules)
         continue
     result_tool = "Visualization" in modules
     form_type = ResultForm if result_tool else ToolForm
@@ -336,8 +329,8 @@ for method, label, modules in TOOLS:
         form_type = LibraryForm
     elif method == "edit_parts":
         form_type = PartEditForm
-    toolset.registerGuiMenuButton(buttonText="Model Tools|" + label + "...",
-                                  object=form_type(toolset, method, label), icon=icons[method],
+    toolset.registerGuiMenuButton(buttonText=MENU + "|" + label + "...",
+                                  object=form_type(toolset, method, label), icon=icons[method], description=description,
                                   kernelInitString="import cmt_results" if result_tool else "import cmt_kernel",
                                   applicableModules=modules)
 
@@ -345,18 +338,18 @@ groups = {}
 
 
 def show_module_tools(module_name):
-    entries = [(key, label) for key, label, modules in TOOLS if module_name in modules]
+    entries = [(key, label, description) for key, label, description, modules in TOOLS if module_name in modules]
     if not entries:
         return
     if module_name not in groups:
         group = AFXToolboxGroup(window.getModule(module_name))
-        for key, label in entries:
-            command = "Plug-ins->Model Tools->" + label
+        for key, label, description in entries:
+            command = "->".join((PLUGINS, MENU, label))
             if key == "create_rp":
-                command = "Tools->Reference Point"
+                command = REFERENCE_POINT
             target = window.getTargetFromFunction(command)
             if target is not None:
-                AFXToolButton(group, "\t" + label, icons[key], target,
+                AFXToolButton(group, "\t%s\n%s\t%s" % (label, description, description), icons[key], target,
                               window.getSelectorFromFunction(command))
         group.create()
         groups[module_name] = group

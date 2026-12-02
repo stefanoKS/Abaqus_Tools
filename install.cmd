@@ -10,7 +10,7 @@ if not exist "%src%\cae_model_tools_plugin.py" (
 )
 if not exist "%dest%\icons\" mkdir "%dest%\icons"
 if errorlevel 1 goto failed
-for %%F in (cae_model_tools_plugin.py cmt_kernel.py cmt_names.py cmt_results.py cmt_xlsx.py) do (
+for %%F in (cae_model_tools_plugin.py cmt_kernel.py cmt_names.py cmt_toolbox.py cmt_results.py cmt_xlsx.py) do (
     copy /Y "%src%\%%F" "%dest%\%%F" >nul
     if errorlevel 1 goto failed
 )

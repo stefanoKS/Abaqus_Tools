@@ -1,0 +1,52 @@
+"""Toolbox commands and their English and Japanese help text."""
+
+
+def toolbox_commands(japanese):
+    def command(key, modules, en_name, en_help, ja_name, ja_help):
+        label, description = (ja_name, ja_help) if japanese else (en_name, en_help)
+        return key, label, description, modules
+
+    return (
+        command("implicit_steps", ("Assembly",),
+                "Generate Implicit Steps", "Create a sequence of implicit dynamics steps.",
+                "陰解法ステップを作成", "動的陰解法のステップを指定した数だけ作成します。"),
+        command("explicit_steps", ("Assembly",),
+                "Generate Explicit Steps", "Create explicit dynamics steps with mass scaling.",
+                "陽解法ステップを作成", "指定した安定時間増分を目標に、質量スケーリングを適用した陽解法ステップを作成します。"),
+        command("create_rp", ("Part",),
+                "Create Part Reference Point", "Pick a location to create a reference point on the current part.",
+                "参照点を作成", "現在のパート上で位置を選び、参照点を作成します。"),
+        command("rename_rp", ("Part",),
+                "Rename Part Reference Point", "Rename the current part's reference point to RP_<part name>.",
+                "参照点の名前を変更", "現在のパートの参照点を「RP_パート名」に変更します。"),
+        command("edit_parts", ("Part",),
+                "Edit Multiple Parts", "Change the type or modeling space of the selected parts.",
+                "パートを一括編集", "選択した複数のパートのタイプやモデリング空間をまとめて変更します。"),
+        command("create_job", ("Assembly",),
+                "Create Model Job", "Create an analysis job named after the active model.",
+                "解析ジョブを作成", "現在のモデルと同じ名前の解析ジョブを作成します。"),
+        command("mesh_all", ("Part", "Assembly"),
+                "Mesh All Parts", "Mesh all parts using separate seed sizes for surfaces and solids.",
+                "全パートのメッシュを生成", "面とソリッドに別々のシード寸法を指定して、各パートのメッシュを生成します。"),
+        command("empty_sets", ("Assembly",),
+                "Create Numbered Empty Sets", "Create numbered sets, optionally filling them with matching reference points.",
+                "連番のセットを作成", "連番のセットを作成します。対応する参照点をセットに登録することもできます。"),
+        command("empty_bcs", ("Load",),
+                "Create Numbered Blank BCs", "Create suppressed displacement/rotation boundary conditions with optional set and CSYS links.",
+                "連番の境界条件を作成", "変位・回転を未指定にした境界条件を抑制状態で作成します。セットや局所座標系も指定できます。"),
+        command("clip_bcs", ("Assembly",),
+                "Move Clips to Targets", "Create displacement boundary conditions from matching pairs of numbered node sets.",
+                "クリップを目標位置に移動", "同じ番号の節点セットを組み合わせ、クリップを目標位置に移動する変位境界条件を作成します。"),
+        command("friction_properties", ("Interaction",),
+                "Create Friction Properties", "Create contact properties F03, F07 and F09 with friction coefficients 0.3, 0.7 and 0.9.",
+                "摩擦特性を作成", "摩擦係数がそれぞれ 0.3、0.7、0.9 の接触特性 F03、F07、F09 を作成します。"),
+        command("library_sections", ("Property",),
+                "Import Materials and Solid Sections", "Import checked library materials and create matching homogeneous solid sections.",
+                "材料と均質ソリッド断面を読み込み", "ライブラリで選んだ材料を読み込み、各材料と同じ名前の均質ソリッド断面を作成します。"),
+        command("plot_ur", ("Visualization",),
+                "Plot Motion and Reactions", "Plot U, UR, RF or RM components for a node set, with independent X and Y axes.",
+                "変位・回転と反力・反モーメントをプロット", "節点セットを選び、U、UR、RF、RM の成分を横軸と縦軸に指定してグラフを作成します。"),
+        command("export_ur", ("Visualization",),
+                "Export Motion and Reactions to Excel", "Export the curve to Excel at the specified X interval.",
+                "変位・回転と反力・反モーメントを Excel に出力", "指定した横軸の間隔で曲線を補間し、Excel ファイルに出力します。"),
+    )

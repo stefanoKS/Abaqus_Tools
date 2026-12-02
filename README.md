@@ -1,10 +1,14 @@
 # CAE Model Tools
 
+**English** | [日本語](README.ja.md)
+
 Fourteen toolbox buttons for Abaqus/CAE model preparation and results. The Part module includes a shortcut to **Tools → Reference Point**. The other commands are also available under **Plug-ins → Model Tools**. The Visualization tools read the open output database (ODB). Tested on Windows with Abaqus/CAE 2026.
+
+Hover over a toolbox icon to see its name and a short explanation in the active CAE interface language. In Japanese CAE, the plug-in menu is **プラグイン → モデルツール**. The language links above switch this guide independently of CAE.
 
 ## Install or update
 
-1. Download the release ZIP and use **Extract All**. Keep the `icons` folder inside `cae_model_tools`.
+1. On GitHub, choose **Code → Download ZIP** and use **Extract All**. Keep the `icons` folder inside `cae_model_tools`.
 2. Double-click **install.cmd** from the extracted folder. It copies the Python files and icons into the current user's Abaqus plug-in directory. Running it again updates those files.
 3. Start a **new Abaqus/CAE session**. Switch to the module listed for the command below. Hover over an icon to read its name.
 
