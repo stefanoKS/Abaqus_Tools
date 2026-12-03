@@ -21,7 +21,7 @@ import mesh
 import step
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, bc_link_choices, numbered_sets
-from cmt_names import BC_COMPONENTS, KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group
+from cmt_names import BC_COMPONENTS, KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group, bc_copy_fields, bc_csys_candidates
 
 
 def edit_parts(modelName, partNames, partType=KEEP_CURRENT, modelingSpace=KEEP_CURRENT, allowMeshLoss=False):
@@ -261,27 +261,58 @@ def _bc_definition(bc):
             if hasattr(bc, key)}
 
 
-def _bc_values(bc, state, group):
-    kind, created = group
+def _bc_region(assembly, bc):
+    name, *owners, _space, _region_type, internal = bc.region
+    if not name:
+        raise ValueError("%s has no assigned region to copy." % bc.name)
+    if len(owners) == 1 and owners[0] == "Assembly":
+        owner = assembly
+    elif len(owners) == 2 and owners[-1] in assembly.instances:
+        owner = assembly.instances[owners[-1]]
+    else:
+        raise ValueError("Cannot resolve the owner of region %s on %s." % (name, bc.name))
+    sets = owner.allInternalSets if internal else owner.sets
+    if name not in sets:
+        raise ValueError("Cannot find region %s for %s." % (name, bc.name))
+    return sets[name]
+
+
+def _bc_csys(model, source, choice):
+    frame = source.localCsys
+    if frame is None or type(frame).__name__ == "DatumCsys":
+        return frame
+    candidates = bc_csys_candidates(model, frame)
+    if choice and choice in candidates:
+        return candidates[choice]
+    if not choice and len(candidates) == 1:
+        return next(iter(candidates.values()))
+    raise ValueError("Select the source coordinate system's exact assembly or instance owner.")
+
+
+def _bc_values(bc, state, group, selected):
+    kind = group[0]
     values = {}
     for key in (*BC_COMPONENTS[kind], "amplitude"):
+        if key not in selected:
+            continue
         flag = str(getattr(state, key + "State"))
         if flag not in ("SET", "UNCHANGED", "UNSET", "FREED"):
             raise ValueError("Unsupported %s state for %s: %s" % (key, bc.name, flag))
         value = getattr(state, key)
         active = flag in ("SET", "UNCHANGED") and (key != "amplitude" or bool(value))
         values[key] = value if active else UNSET
-    if kind == "TemperatureBC":
+    if "dof" in selected:
         values["dof"] = tuple(state.dof)
-    case = getattr(state, "buckleCase", abaqusConstants.NOT_APPLICABLE)
-    if case != abaqusConstants.NOT_APPLICABLE:
-        values["buckleCase"] = case
-    if created:
-        values.update(_bc_definition(bc))
+    if "buckleCase" in selected:
+        values["buckleCase"] = state.buckleCase
+    if "distribution" in selected:
+        values.update(distributionType=bc.distributionType, fieldName=bc.fieldName)
+    if "fixed" in selected:
+        values["fixed"] = bc.fixed
     return values
 
 
-def copy_bcs(modelName, stepName, sourceName, targetNames):
+def copy_bcs(modelName, stepName, sourceName, targetNames, properties=None, csysChoice=""):
     model = mdb.models[modelName]
     bcs = model.boundaryConditions
     names = tuple(dict.fromkeys(targetNames))
@@ -292,27 +323,39 @@ def copy_bcs(modelName, stepName, sourceName, targetNames):
     group = bc_copy_group(source, states[sourceName]) if sourceName in states else None
     if not group or source.suppressed:
         raise ValueError("Choose an active, supported source BC in the selected step.")
-    wanted = _bc_values(source, states[sourceName], group)
+    available = set(bc_copy_fields(source, states[sourceName], group))
+    selected = available - {"region", "localCsys"} if properties is None else set(properties)
+    if not selected or not selected.issubset(available):
+        raise ValueError("Choose at least one applicable property of the source BC.")
+    wanted = _bc_values(source, states[sourceName], group, selected)
+    region = _bc_region(model.rootAssembly, source) if "region" in selected else None
+    frame = _bc_csys(model, source, csysChoice) if "localCsys" in selected else None
     created = group[1]
     plan = []
     for name in names:
         if name not in bcs or name not in states or bc_copy_group(bcs[name], states[name]) != group:
             raise ValueError("%s is incompatible with %s in %s." % (name, sourceName, stepName))
         bc = bcs[name]
-        if not created and _bc_definition(bc) != _bc_definition(source):
+        if properties is None and not created and _bc_definition(bc) != _bc_definition(source):
             raise ValueError("%s has different creation settings. Copy the creation step first." % name)
         with _editable_bc(bc):
-            old = _bc_values(bc, states[name], group)
+            old = _bc_values(bc, states[name], group, selected)
+            links = {}
+            if region is not None and bc.region != source.region:
+                links["region"] = region
+            if "localCsys" in selected and (frame is not None or bc.localCsys is not None):
+                # Equal integer IDs may refer to different instances.
+                links["localCsys"] = frame
             edits = {key: value for key, value in wanted.items() if value != old[key]}
             if not created:
                 edits = {key: abaqusConstants.FREED if value == UNSET else value
                          for key, value in edits.items()}
-            if edits:
-                plan.append((name, edits))
+            if edits or links:
+                plan.append((name, links, edits))
 
     backups = {}
     try:
-        for name, edits in plan:
+        for name, links, edits in plan:
             bc = bcs[name]
             suppressed = bc.suppressed
             with _editable_bc(bc):
@@ -321,9 +364,12 @@ def copy_bcs(modelName, stepName, sourceName, targetNames):
                 model.BoundaryCondition(name=backup, objectToCopy=bc)
                 backups[name] = (backup, suppressed)
                 if created:
-                    bc.setValues(**edits)
+                    bc.setValues(**links, **edits)
                 else:
-                    bc.setValuesInStep(stepName=stepName, **edits)
+                    if links:
+                        bc.setValues(**links)
+                    if edits:
+                        bc.setValuesInStep(stepName=stepName, **edits)
     except Exception as error:
         failed = name
         recovery = []

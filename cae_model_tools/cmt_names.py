@@ -35,6 +35,43 @@ def bc_copy_group(bc, state):
     return None
 
 
+def bc_copy_fields(bc, state, group):
+    kind, created = group
+    fields = ["region"]
+    if kind in ("DisplacementBC", "VelocityBC", "AccelerationBC"):
+        fields.append("localCsys")
+    fields.extend(BC_COMPONENTS[kind])
+    fields.append("amplitude")
+    if kind == "TemperatureBC":
+        fields.append("dof")
+    if str(getattr(state, "buckleCase", "NOT_APPLICABLE")) != "NOT_APPLICABLE":
+        fields.append("buckleCase")
+    if created and hasattr(bc, "distributionType"):
+        fields.append("distribution")
+    if created and hasattr(bc, "fixed"):
+        fields.append("fixed")
+    return fields
+
+
+def bc_csys_candidates(model, datum_id):
+    """CAE 2026 exposes the datum feature ID without its assembly or instance owner."""
+    assembly = model.rootAssembly
+    choices = {}
+
+    def match(owner, features, prefix):
+        if datum_id in owner.datums.keys():
+            datum = owner.datums[datum_id]
+            if type(datum).__name__.removesuffix("Proxy") == "DatumCsys":
+                choices[prefix + features[datum_id].name] = datum
+
+    match(assembly, assembly.featuresById, "Assembly / ")
+    for name, instance in assembly.instances.items():
+        part_name = getattr(instance, "partName", None)
+        if part_name and part_name in model.parts:
+            match(instance, model.parts[part_name].featuresById, "Instance / " + name + " / ")
+    return choices
+
+
 def natural_key(name):
     return tuple(int(s) if i % 2 else s.casefold()
                  for i, s in enumerate(re.split(r"([0-9]+)", name)))

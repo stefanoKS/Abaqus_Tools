@@ -65,11 +65,13 @@ To finish a BC in **BC → Manager**, click the red X at the left of its row to 
 
 ### Copy BC Properties
 
-In **Assembly** or **Load**, click **Copy BC Properties**. Choose the step and the source BC, check one or more targets, then click **OK**. For example, use `WS_BC_1` as the source and check `WS_BC_2` through `WS_BC_12`. Each target keeps its own name, region, local CSYS and suppression setting. A copied U1 value acts along each target's own 1-direction.
+In **Assembly** or **Load**, open **Copy BC Properties**. Choose a step and source BC, check one or more targets, then check the properties to copy and click **OK**. The property checklist starts empty. For example, to copy only the closing rotation from `WS_BC_1` to `WS_BC_2` through `WS_BC_12`, check **UR3**. Each target then uses that UR3 setting in its own coordinate system. A checked component that is free on the source also becomes free on the targets.
 
-The tool supports displacement/rotation, velocity, acceleration, temperature, pore pressure and electric potential. The list shows targets of the same BC type. If the source was created in the selected step, the targets must also have been created there. The copy includes component values, unconstrained components, amplitude, distribution, field and applicable fixed settings. Temperature BCs also copy the temperature degrees of freedom.
+- **Region / set** assigns the source region to every target. This can be an assembly set, an instance set or a picked region. Several active BCs can then constrain the same nodes.
+- **Coordinate system** assigns the source frame, including Global. Abaqus can report the same datum ID for different instances. In that case, choose the exact source frame in **Source CSYS owner**. Region and coordinate system apply across the entire BC history, even when you open the tool in a later step.
+- **Components and amplitude** apply in the selected step and propagate under the usual Abaqus rules. Each component has its own checkbox. Other choices depend on the BC and step, including distribution with its field, fixed at current value, temperature degrees of freedom and buckling case.
 
-In a later step, the tool matches the source's effective values and amplitude on existing active targets. For example, if the source releases U2, a target with U2 constrained will release it in that step. Normal Abaqus propagation applies to later steps. Source and target creation settings must be compatible. A suppressed BC can be a target and stays suppressed after copying. Choose a resumed source BC.
+Supported BC types are displacement/rotation, velocity, acceleration, temperature, pore pressure and electric potential. Targets must have the same type and must either all be in their creation step with the source or all be in a later active step. A suppressed target returns to its suppressed state after the copy.
 
 ### Create Numbered Empty Sets
 

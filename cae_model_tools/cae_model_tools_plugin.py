@@ -14,10 +14,11 @@ from abaqusGui import (AFXBoolKeyword, AFXComboBox, AFXDataDialog, AFXFloatKeywo
                        showAFXErrorDialog)
 from kernelAccess import mdb, session
 from abaqusGui import (AFXObjectKeyword, FXButton, FXHorizontalFrame, FXMAPFUNC, MKUINT, SEL_COMMAND)
+from abaqusGui import FXMatrix, MATRIX_BY_COLUMNS
 from abaqusConstants import TIME
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, RESULT_COMPONENTS, bc_link_choices, numbered_sets
-from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group
+from cmt_names import BC_COMPONENTS, KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group, bc_copy_fields, bc_csys_candidates
 from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, natural_key, result_frames
 import base64
 import json
@@ -152,9 +153,26 @@ class BCCopyDialog(AFXDataDialog):
         for name in sorted(model.boundaryConditions.keys(), key=natural_key):
             suffix = bc_text(" (suppressed)", "（抑制中）") if model.boundaryConditions[name].suppressed else ""
             self.checks[name] = FXCheckButton(rows, name.replace("&", "&&") + suffix)
+        FXLabel(self, bc_text("Properties to copy", "コピーする項目"))
+        grid = FXMatrix(self, 3, MATRIX_BY_COLUMNS | LAYOUT_FILL_X)
+        labels = {
+            "region": bc_text("Region / set", "領域・セット"),
+            "localCsys": bc_text("Coordinate system", "座標系"),
+            "amplitude": bc_text("Amplitude", "振幅"),
+            "distribution": bc_text("Distribution and field", "分布と場"),
+            "fixed": bc_text("Fixed at current value", "現在の値に固定"),
+            "dof": bc_text("Temperature DOFs", "温度自由度"),
+            "buckleCase": bc_text("Buckling case", "座屈ケース"),
+            "magnitude": bc_text("Magnitude", "大きさ"),
+        }
+        components = dict.fromkeys(k for keys in BC_COMPONENTS.values() for k in keys)
+        self.property_checks = {k: FXCheckButton(grid, labels.get(k, k.upper())) for k in
+                                ("region", "localCsys", *components, "amplitude", "distribution", "fixed",
+                                 "dof", "buckleCase")}
+        self.frames = AFXComboBox(self, 40, 6, bc_text("Source CSYS owner", "コピー元の座標系"),
+                                  form.frame, 0)
+        self.choose_frame = bc_text("Choose the source frame", "コピー元の座標系を選択")
         self.message = FXLabel(self, "")
-        FXLabel(self, bc_text("Values and amplitude use each target's region and coordinate system.",
-                              "各コピー先の領域と座標系を使って、値と振幅を適用します。"))
         self.last_step = self.last_source = None
         self.refreshChoices()
 
@@ -186,16 +204,40 @@ class BCCopyDialog(AFXDataDialog):
             if not self.targets:
                 msg = bc_text("Choose a step and source with at least one compatible target.",
                               "対応するコピー先があるステップとコピー元を選んでください。")
-            elif group[1]:
-                msg = bc_text("Creation step: also copies distribution, field and applicable fixed settings.",
-                              "作成ステップのため、分布・場・該当する固定設定もコピーします。")
             else:
-                msg = bc_text("Later step: changes propagate normally from this step.",
-                              "このステップで変更した値は通常どおり後続ステップに伝播します。")
+                msg = bc_text("Region and coordinate system apply to the BC in every step.",
+                              "領域と座標系の変更は、この境界条件の全ステップに適用されます。")
+            bc = self.model.boundaryConditions[source] if group else None
+            self.fields = bc_copy_fields(bc, self.model.steps[step].boundaryConditionStates[source], group) if group else []
+            for key, check in self.property_checks.items():
+                check.setCheck(False)
+                if key in self.fields:
+                    check.show()
+                else:
+                    check.hide()
+            self.frame_options = None
+            self.form.frame.setValue("")
+            self.frames.hide()
             self.message.setText(msg)
             self.recalc()
         button = self.getActionButton(AFXDataDialog.ID_CLICKED_OK)
-        if any(self.checks[name].getCheck() for name in self.targets):
+        copy_frame = "localCsys" in self.fields and self.property_checks["localCsys"].getCheck()
+        if copy_frame and self.frame_options is None:
+            ref = self.model.boundaryConditions[source].localCsys
+            self.frame_options = bc_csys_candidates(self.model, ref) if isinstance(ref, int) else {}
+            self.frames.clearItems()
+            if len(self.frame_options) > 1:
+                for item in [self.choose_frame] + sorted(self.frame_options, key=natural_key):
+                    self.frames.appendItem(item)
+                self.form.frame.setValue(self.choose_frame)
+        ambiguous = copy_frame and len(self.frame_options) > 1
+        if ambiguous:
+            self.frames.show()
+        else:
+            self.frames.hide()
+        self.selected_fields = tuple(k for k in self.fields if self.property_checks[k].getCheck())
+        ready = not ambiguous or self.form.frame.getValue() in self.frame_options
+        if ready and self.selected_fields and any(self.checks[name].getCheck() for name in self.targets):
             button.enable()
         else:
             button.disable()
@@ -213,6 +255,8 @@ class BCCopyForm(AFXForm):
         self.step = AFXStringKeyword(cmd, "stepName", True)
         self.source = AFXStringKeyword(cmd, "sourceName", True)
         self.names = AFXObjectKeyword(cmd, "targetNames", True)
+        self.properties = AFXObjectKeyword(cmd, "properties", True)
+        self.frame = AFXStringKeyword(cmd, "csysChoice", False)
 
     def getFirstDialog(self):
         self.setModal(True)
@@ -224,8 +268,9 @@ class BCCopyForm(AFXForm):
     def doCustomChecks(self):
         self.dialog.refreshChoices()
         selected = tuple(n for n in self.dialog.targets if self.dialog.checks[n].getCheck())
-        if not selected:
+        if not selected or not self.dialog.selected_fields:
             return False
+        self.properties.setValue(ascii(self.dialog.selected_fields))
         self.names.setValue(ascii(selected))
         return True
 
