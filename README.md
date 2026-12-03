@@ -14,6 +14,14 @@ Hover over a toolbox icon to see its name and a short explanation in the active 
 
 For manual installation, copy both plug-in folders into `%USERPROFILE%\abaqus_plugins\` (or `%HOME%\abaqus_plugins\` when HOME is set). To check a missing STEP icon, look for `nx_step_part\nx_step_part_plugin.py` and `step_part.png` alongside it in that location. The side icon appears in Part. The menu command is available in Part and Assembly. To uninstall, close CAE and remove the corresponding plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
 
+### Japanese Windows paths
+
+On Windows with Abaqus/CAE 2026, all 16 toolbox buttons loaded with kanji and spaces in the installation, user plug-in, and working folders. A batch import from `形状 入力` included STEP files with and without a CSYS. The Visualization tools plotted from `結果 データ\試験結果.odb` and exported to `出力 結果\荷重曲線.xlsx`. The exported sample values and an analysis input deck written in the working folder were verified.
+
+Folder names and CAE object names follow separate rules. The STEP importer uses ASCII letters, digits, underscores and hyphens to build part names. An entirely Japanese filename such as `扉.stp` becomes `Part`, then `Part_2` if that name is taken. For predictable part and datum names, use a filename such as `Door.stp` inside your Japanese folder.
+
+The native Material Library tab accepts kanji in the folder path. Give the **library file** a name such as `材料 保管\Seal_Materials.lib`. CAE 2026 discovers lowercase `.lib` files whose basename starts with an ASCII letter or underscore and contains only ASCII letters, digits and underscores. For example, `材料試験.lib` does not appear in the tab.
+
 ## Open Abaqus/CAE from a folder
 
 Double-click `windows/explorer-menu/install-menu.cmd` to add **Open Abaqus/CAE here** to your Windows account. Right-click a project folder or the empty space inside it, then choose the command. On Windows 11, open **Show more options** if needed. CAE starts a new session in that folder. [English / 日本語 installation and removal guide (A4 PDF)](output/pdf/open-abaqus-cae-here.pdf)
