@@ -1,10 +1,11 @@
 """Abaqus/CAE kernel commands for the model preparation toolbox."""
 import base64
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 import json
 import math
 import zlib
+from uuid import uuid4
 
 from abaqus import mdb, session
 import abaqusConstants
@@ -20,7 +21,7 @@ import mesh
 import step
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, bc_link_choices, numbered_sets
-from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
+from cmt_names import BC_COMPONENTS, KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group
 
 
 def edit_parts(modelName, partNames, partType=KEEP_CURRENT, modelingSpace=KEEP_CURRENT, allowMeshLoss=False):
@@ -241,6 +242,105 @@ def empty_bcs(modelName, baseName, count, stepName, setLink=NO_SET, csysLink=NO_
         raise
     print("Created %d BCs in %s, filled links on %d, and skipped %d." %
           (len(created), stepName, len(updated), count - len(plan)))
+
+
+@contextmanager
+def _editable_bc(bc):
+    suppressed = bc.suppressed
+    if suppressed:
+        bc.resume()
+    try:
+        yield
+    finally:
+        if suppressed:
+            bc.suppress()
+
+
+def _bc_definition(bc):
+    return {key: getattr(bc, key) for key in ("distributionType", "fieldName", "fixed")
+            if hasattr(bc, key)}
+
+
+def _bc_values(bc, state, group):
+    kind, created = group
+    values = {}
+    for key in (*BC_COMPONENTS[kind], "amplitude"):
+        flag = str(getattr(state, key + "State"))
+        if flag not in ("SET", "UNCHANGED", "UNSET", "FREED"):
+            raise ValueError("Unsupported %s state for %s: %s" % (key, bc.name, flag))
+        value = getattr(state, key)
+        active = flag in ("SET", "UNCHANGED") and (key != "amplitude" or bool(value))
+        values[key] = value if active else UNSET
+    if kind == "TemperatureBC":
+        values["dof"] = tuple(state.dof)
+    case = getattr(state, "buckleCase", abaqusConstants.NOT_APPLICABLE)
+    if case != abaqusConstants.NOT_APPLICABLE:
+        values["buckleCase"] = case
+    if created:
+        values.update(_bc_definition(bc))
+    return values
+
+
+def copy_bcs(modelName, stepName, sourceName, targetNames):
+    model = mdb.models[modelName]
+    bcs = model.boundaryConditions
+    names = tuple(dict.fromkeys(targetNames))
+    if not names or sourceName in names:
+        raise ValueError("Choose at least one target different from the source BC.")
+    states = model.steps[stepName].boundaryConditionStates
+    source = bcs[sourceName]
+    group = bc_copy_group(source, states[sourceName]) if sourceName in states else None
+    if not group or source.suppressed:
+        raise ValueError("Choose an active, supported source BC in the selected step.")
+    wanted = _bc_values(source, states[sourceName], group)
+    created = group[1]
+    plan = []
+    for name in names:
+        if name not in bcs or name not in states or bc_copy_group(bcs[name], states[name]) != group:
+            raise ValueError("%s is incompatible with %s in %s." % (name, sourceName, stepName))
+        bc = bcs[name]
+        if not created and _bc_definition(bc) != _bc_definition(source):
+            raise ValueError("%s has different creation settings. Copy the creation step first." % name)
+        with _editable_bc(bc):
+            old = _bc_values(bc, states[name], group)
+            edits = {key: value for key, value in wanted.items() if value != old[key]}
+            if not created:
+                edits = {key: abaqusConstants.FREED if value == UNSET else value
+                         for key, value in edits.items()}
+            if edits:
+                plan.append((name, edits))
+
+    backups = {}
+    try:
+        for name, edits in plan:
+            bc = bcs[name]
+            suppressed = bc.suppressed
+            with _editable_bc(bc):
+                # Native copies retain the full step history, including later explicit edits.
+                backup = "CMTBackup_" + uuid4().hex
+                model.BoundaryCondition(name=backup, objectToCopy=bc)
+                backups[name] = (backup, suppressed)
+                if created:
+                    bc.setValues(**edits)
+                else:
+                    bc.setValuesInStep(stepName=stepName, **edits)
+    except Exception as error:
+        failed = name
+        recovery = []
+        for name, (backup, suppressed) in reversed(tuple(backups.items())):
+            try:
+                if suppressed:
+                    bcs[backup].suppress()
+                del bcs[name]
+                bcs.changeKey(fromName=backup, toName=name)
+            except Exception as rollback_error:
+                recovery.append("%s (backup %s): %s" % (name, backup, rollback_error))
+        detail = " Check " + ", ".join(recovery) if recovery else ""
+        raise ValueError("Could not copy to %s in %s: %s.%s" % (failed, stepName, error, detail))
+    for backup, suppressed in backups.values():
+        del bcs[backup]
+    print("Copied %s in %s to %d BC(s); %d already matched." %
+          (sourceName, stepName, len(plan), len(names) - len(plan)))
 
 
 def friction_properties(modelName):

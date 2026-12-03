@@ -17,7 +17,7 @@ from abaqusGui import (AFXObjectKeyword, FXButton, FXHorizontalFrame, FXMAPFUNC,
 from abaqusConstants import TIME
 
 from cmt_names import AUTO_RAMP, MOTION_STEPS, NO_CSYS, NO_SET, RESULT_COMPONENTS, bc_link_choices, numbered_sets
-from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES
+from cmt_names import KEEP_CURRENT, PART_SPACES, PART_TYPES, bc_copy_group
 from cmt_names import COMBINED, GLOBAL_FRAME, PER_SET, natural_key, result_frames
 import base64
 import json
@@ -128,6 +128,106 @@ class ToolForm(AFXForm):
                 FXLabel(dlg, "Create two numbered assembly node-set families and a motion step first.")
                 dlg.getActionButton(AFXDataDialog.ID_CLICKED_OK).disable()
         return dlg
+
+
+def bc_text(english, japanese):
+    return japanese if JAPANESE else english
+
+
+class BCCopyDialog(AFXDataDialog):
+    def __init__(self, form, model):
+        AFXDataDialog.__init__(self, form, form.label, AFXDataDialog.OK | AFXDataDialog.CANCEL)
+        self.form = form
+        self.model = model
+        steps = list(model.steps.keys())
+        preferred = getCurrentContext().get("stepName")
+        if preferred not in steps or not model.steps[preferred].boundaryConditionStates.keys():
+            preferred = next((s for s in steps if model.steps[s].boundaryConditionStates.keys()), steps[0])
+        dropdown(self, bc_text("Step", "ステップ"), form.step, steps, preferred)
+        self.sources = AFXComboBox(self, 32, 8, bc_text("Copy from", "コピー元"), form.source, 0)
+        FXLabel(self, bc_text("Copy to (check one or more BCs)", "コピー先（複数選択可）"))
+        panel = FXScrollWindow(self, LAYOUT_FILL_X | LAYOUT_FIX_HEIGHT, 0, 0, 0, 200)
+        rows = FXVerticalFrame(panel, LAYOUT_FILL_X)
+        self.checks = {}
+        for name in sorted(model.boundaryConditions.keys(), key=natural_key):
+            suffix = bc_text(" (suppressed)", "（抑制中）") if model.boundaryConditions[name].suppressed else ""
+            self.checks[name] = FXCheckButton(rows, name.replace("&", "&&") + suffix)
+        self.message = FXLabel(self, "")
+        FXLabel(self, bc_text("Values and amplitude use each target's region and coordinate system.",
+                              "各コピー先の領域と座標系を使って、値と振幅を適用します。"))
+        self.last_step = self.last_source = None
+        self.refreshChoices()
+
+    def refreshChoices(self):
+        step = self.form.step.getValue()
+        if step != self.last_step:
+            self.last_step = step
+            self.last_source = None
+            states = self.model.steps[step].boundaryConditionStates
+            bcs = self.model.boundaryConditions
+            self.groups = {name: bc_copy_group(bcs[name], states[name]) for name in self.checks if name in states}
+            sources = [name for name, group in self.groups.items() if group and not bcs[name].suppressed]
+            previous = self.form.source.getValue()
+            self.sources.clearItems()
+            for name in sources:
+                self.sources.appendItem(name)
+            self.form.source.setValue(previous if previous in sources else next(iter(sources), ""))
+        source = self.form.source.getValue()
+        if source != self.last_source:
+            self.last_source = source
+            group = self.groups.get(source)
+            self.targets = [name for name in self.checks if group and self.groups.get(name) == group and name != source]
+            for name, check in self.checks.items():
+                check.setCheck(False)
+                if name in self.targets:
+                    check.show()
+                else:
+                    check.hide()
+            if not self.targets:
+                msg = bc_text("Choose a step and source with at least one compatible target.",
+                              "対応するコピー先があるステップとコピー元を選んでください。")
+            elif group[1]:
+                msg = bc_text("Creation step: also copies distribution, field and applicable fixed settings.",
+                              "作成ステップのため、分布・場・該当する固定設定もコピーします。")
+            else:
+                msg = bc_text("Later step: changes propagate normally from this step.",
+                              "このステップで変更した値は通常どおり後続ステップに伝播します。")
+            self.message.setText(msg)
+            self.recalc()
+        button = self.getActionButton(AFXDataDialog.ID_CLICKED_OK)
+        if any(self.checks[name].getCheck() for name in self.targets):
+            button.enable()
+        else:
+            button.disable()
+
+    def processUpdates(self):
+        self.refreshChoices()
+
+
+class BCCopyForm(AFXForm):
+    def __init__(self, owner, method, label):
+        AFXForm.__init__(self, owner)
+        self.label = label
+        cmd = AFXGuiCommand(self, method, "cmt_kernel")
+        self.model = AFXStringKeyword(cmd, "modelName", True)
+        self.step = AFXStringKeyword(cmd, "stepName", True)
+        self.source = AFXStringKeyword(cmd, "sourceName", True)
+        self.names = AFXObjectKeyword(cmd, "targetNames", True)
+
+    def getFirstDialog(self):
+        self.setModal(True)
+        name = getCurrentContext()["modelName"]
+        self.model.setValue(name)
+        self.dialog = BCCopyDialog(self, mdb.models[name])
+        return self.dialog
+
+    def doCustomChecks(self):
+        self.dialog.refreshChoices()
+        selected = tuple(n for n in self.dialog.targets if self.dialog.checks[n].getCheck())
+        if not selected:
+            return False
+        self.names.setValue(ascii(selected))
+        return True
 
 
 class PartEditDialog(AFXDataDialog):
@@ -371,6 +471,8 @@ for method, label, description, modules in TOOLS:
     form_type = ResultForm if result_tool else ToolForm
     if method == "library_sections":
         form_type = LibraryForm
+    elif method == "copy_bcs":
+        form_type = BCCopyForm
     elif method == "edit_parts":
         form_type = PartEditForm
     toolset.registerGuiMenuButton(buttonText=MENU + "|" + label + "...",

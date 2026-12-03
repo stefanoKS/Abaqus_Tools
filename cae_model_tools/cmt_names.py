@@ -17,6 +17,24 @@ PER_SET = "One curve per set"
 COMBINED = "Combine selected nodes"
 
 
+BC_COMPONENTS = {
+    "DisplacementBC": ("u1", "u2", "u3", "ur1", "ur2", "ur3"),
+    "VelocityBC": ("v1", "v2", "v3", "vr1", "vr2", "vr3"),
+    "AccelerationBC": ("a1", "a2", "a3", "ar1", "ar2", "ar3"),
+    "TemperatureBC": ("magnitude",),
+    "PorePressureBC": ("magnitude",),
+    "ElectricPotentialBC": ("magnitude",),
+}
+
+
+def bc_copy_group(bc, state):
+    kind = type(bc).__name__.removesuffix("Proxy")
+    status = str(state.status)
+    if kind in BC_COMPONENTS and status in ("CREATED", "MODIFIED", "PROPAGATED"):
+        return kind, status == "CREATED"
+    return None
+
+
 def natural_key(name):
     return tuple(int(s) if i % 2 else s.casefold()
                  for i, s in enumerate(re.split(r"([0-9]+)", name)))

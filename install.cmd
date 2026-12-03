@@ -14,7 +14,7 @@ for %%F in (cae_model_tools_plugin.py cmt_kernel.py cmt_names.py cmt_toolbox.py 
     copy /Y "%src%\%%F" "%dest%\%%F" >nul
     if errorlevel 1 goto failed
 )
-for %%F in (implicit_steps explicit_steps create_rp rename_rp edit_parts create_job mesh_all empty_sets empty_bcs clip_bcs friction_properties library_sections plot_ur export_ur) do (
+for %%F in (implicit_steps explicit_steps create_rp rename_rp edit_parts create_job mesh_all empty_sets empty_bcs copy_bcs clip_bcs friction_properties library_sections plot_ur export_ur) do (
     copy /Y "%src%\icons\%%F.png" "%dest%\icons\%%F.png" >nul
     if errorlevel 1 goto failed
 )

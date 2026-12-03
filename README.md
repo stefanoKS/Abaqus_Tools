@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-Fourteen toolbox buttons for Abaqus/CAE model preparation and results. The Part module includes a shortcut to **Tools → Reference Point**. The other commands are also available under **Plug-ins → Model Tools**. The Visualization tools read the open output database (ODB). Tested on Windows with Abaqus/CAE 2026.
+Fifteen toolbox buttons for Abaqus/CAE model preparation and results. The Part module includes a shortcut to **Tools → Reference Point**. The other commands are also available under **Plug-ins → Model Tools**. The Visualization tools read the open output database (ODB). Tested on Windows with Abaqus/CAE 2026.
 
 Hover over a toolbox icon to see its name and a short explanation in the active CAE interface language. In Japanese CAE, the plug-in menu is **プラグイン → モデルツール**. The language links above switch this guide independently of CAE.
 
@@ -31,6 +31,7 @@ Double-click `windows/explorer-menu/install-menu.cmd` to add **Open Abaqus/CAE h
 | ![Mesh](cae_model_tools/icons/mesh_all.png) | Mesh All Parts | Part, Assembly | Seed and mesh part definitions across the active model |
 | ![Numbered sets](cae_model_tools/icons/empty_sets.png) | Create Numbered Empty Sets | Assembly | Reserve a numbered series of assembly sets for later selection |
 | ![Numbered BCs](cae_model_tools/icons/empty_bcs.png) | Create Numbered Blank BCs | Load | Create suppressed Displacement/Rotation BCs for later editing |
+| ![Copy BC settings](cae_model_tools/icons/copy_bcs.png) | Copy BC Properties | Assembly, Load | Apply one BC’s settings to checked BCs in a selected step |
 | ![Clip](cae_model_tools/icons/clip_bcs.png) | Move Clips to Targets | Assembly | Generate displacement BCs from numbered assembly set pairs |
 | ![Contact](cae_model_tools/icons/friction_properties.png) | Create Friction Properties | Interaction | Create contact properties F03, F07 and F09 |
 | ![Materials](cae_model_tools/icons/library_sections.png) | Import Materials and Solid Sections | Property | Import checked library materials and create a same-name section for each |
@@ -61,6 +62,14 @@ For this example, choose **Numbered / WS_BASE_{n}** and **Numbered / Instance / 
 To link BCs you already created, enter their original base name, count and creation step, choose the desired links, and check **Fill missing links on existing suppressed blank BCs**. This fills only unassigned links on eligible displacement BCs with unset components. Active or configured BCs and existing links are preserved. Leave the checkbox clear to create only missing BC names.
 
 To finish a BC in **BC → Manager**, click the red X at the left of its row to resume it, then double-click **Created**. If its region is still unassigned, click **Yes** to continue editing and use **Edit Region**. Check the displacement or rotation components you need and click **OK**. In **Initial**, checked components are fixed at zero. Choose an analysis step to prescribe a nonzero value. Keep unfinished BCs suppressed so CAE can write the analysis input. [Abaqus region editing guide](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-t-lbihelptopicseditreg.htm)
+
+### Copy BC Properties
+
+In **Assembly** or **Load**, click **Copy BC Properties**. Choose the step and the source BC, check one or more targets, then click **OK**. For example, use `WS_BC_1` as the source and check `WS_BC_2` through `WS_BC_12`. Each target keeps its own name, region, local CSYS and suppression setting. A copied U1 value acts along each target's own 1-direction.
+
+The tool supports displacement/rotation, velocity, acceleration, temperature, pore pressure and electric potential. The list shows targets of the same BC type. If the source was created in the selected step, the targets must also have been created there. The copy includes component values, unconstrained components, amplitude, distribution, field and applicable fixed settings. Temperature BCs also copy the temperature degrees of freedom.
+
+In a later step, the tool matches the source's effective values and amplitude on existing active targets. For example, if the source releases U2, a target with U2 constrained will release it in that step. Normal Abaqus propagation applies to later steps. Source and target creation settings must be compatible. A suppressed BC can be a target and stays suppressed after copying. Choose a resumed source BC.
 
 ### Create Numbered Empty Sets
 
