@@ -3,8 +3,9 @@
 
 def toolbox_commands(japanese):
     def command(key, modules, en_name, en_help, ja_name, ja_help):
-        label, description = (ja_name, ja_help) if japanese else (en_name, en_help)
-        return key, label, description, modules
+        label = ja_name if japanese else en_name
+        descriptions = (ja_help, en_help) if japanese else (en_help, ja_help)
+        return key, label, "\n".join(descriptions), modules
 
     return (
         command("implicit_steps", ("Assembly",),

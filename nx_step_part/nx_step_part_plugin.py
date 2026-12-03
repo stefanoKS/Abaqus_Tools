@@ -128,8 +128,9 @@ class StepPartForm(AFXForm):
 
 japanese = i18n.tr("Part") == "パート"
 label = "座標系付き STEP パートを読み込み" if japanese else "Import STEP Part with CSYS"
-description = ("選んだ STEP ファイルを個別のパートとして読み込み、含まれる座標系をフィーチャに追加します。"
-               if japanese else "Import each STEP file as a part and add any coordinate systems as datum features.")
+en_help = "Import each STEP file as a part and add any coordinate systems as datum features."
+ja_help = "選んだ STEP ファイルを個別のパートとして読み込み、含まれる座標系をフィーチャに追加します。"
+description = "\n".join((ja_help, en_help) if japanese else (en_help, ja_help))
 tooltip = "\t%s\n%s\t%s" % (label, description, description)
 main_window = getAFXApp().getAFXMainWindow()
 toolset = main_window.getPluginToolset()

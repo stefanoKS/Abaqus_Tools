@@ -4,7 +4,7 @@
 
 Sixteen toolbox buttons for Abaqus/CAE model preparation and results. The Part toolbox includes **Import STEP Part with CSYS** and a shortcut to **Tools → Reference Point**. The STEP importer also appears directly under **Plug-ins**. The other model tools are under **Plug-ins → Model Tools**. Tested on Windows with Abaqus/CAE 2026.
 
-Hover over a toolbox icon to see its name and a short explanation in the active CAE interface language. In Japanese CAE, the plug-in menu is **プラグイン → モデルツール**. The language links above switch this guide independently of CAE.
+Hover over any of the 16 toolbox icons to read its explanation in both English and Japanese. The CAE interface language appears first. In Japanese CAE, the plug-in menu is **プラグイン → モデルツール**. The language links above switch this guide independently of CAE.
 
 ## Install or update
 
