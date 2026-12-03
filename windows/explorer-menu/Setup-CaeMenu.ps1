@@ -31,8 +31,15 @@ if ($Remove) {
         $key = $classes.CreateSubKey($root + $target + $verb)
         try {
             $key.SetValue('', 'Open Abaqus/CAE here')
-            $key.SetValue('MultiSelectModel', 'Single')
-            if ($target -eq 'Directory') { $key.SetValue('Launcher', $Launcher) }
+            $key.SetValue('MUIVerb', 'Open Abaqus/CAE here')
+            $key.SetValue('Position', 'Top')
+            if ($target -eq 'Directory') {
+                $key.SetValue('MultiSelectModel', 'Single')
+                $key.SetValue('Launcher', $Launcher)
+            } else {
+                # A background click has zero selected items.
+                $key.DeleteValue('MultiSelectModel', $false)
+            }
             $command = $key.CreateSubKey('command')
             try {
                 $command.SetValue('', ('"{0}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -Folder "{2}\."' -f $ps, $helper, $targets[$target]))
