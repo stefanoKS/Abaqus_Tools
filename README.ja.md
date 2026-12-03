@@ -6,9 +6,11 @@ Abaqus/CAE のモデル作成と結果処理に使える 16 個のツールで�
 
 ## インストールと更新
 
-1. GitHub の **Code → Download ZIP** からダウンロードし、**すべて展開** します。`install.cmd` と同じ場所に `cae_model_tools` と `nx_step_part` の両フォルダーを置きます。
-2. **install.cmd** をダブルクリックすると、両方のプラグインが現在のユーザー用にインストールまたは更新されます。
+1. Windows PC に [install.cmd](https://github.com/stefanoKS/Abaqus_Tools/raw/refs/heads/main/install.cmd) を保存します。旧版をお使いの場合は、最初の一度だけ新版に差し替えてください。
+2. **install.cmd** をダブルクリックすると、GitHub の `main` ブランチの最新版を取得し、2 つのプラグインを現在のユーザー用にインストールします。次回の更新も同じファイルをダブルクリックします。Windows PowerShell を使用するため、Git の導入や管理者権限は不要です。
 3. Abaqus/CAE を新しく起動して **パート** に切り替えます。左側の立方体と座標軸のアイコン、または **プラグイン → 座標系付き STEP パートを読み込み...** を選びます。フォルダーを指定し、**Continue** を押してファイルにチェックを付け、**Import** をクリックします。各ファイルは一つのパートになり、座標系があれば `CSYS_Door` などのデータムがフィーチャに追加されます。座標系がない場合は形状だけを読み込みます。
+
+オフライン環境や特定の版を使う場合は、接続可能な PC で ZIP 一式をダウンロードして展開し、そのフォルダーで `install.cmd --local` を実行します。`windows`、`cae_model_tools`、`nx_step_part` の各フォルダーは一緒に配置してください。
 
 手動の場合は、両フォルダーを `%USERPROFILE%\abaqus_plugins\` にコピーします。`HOME` が設定されている場合は `%HOME%\abaqus_plugins\` を使います。STEP アイコンが見つからない場合は、そこに `nx_step_part\nx_step_part_plugin.py` があり、同じフォルダーに `step_part.png` があるか確認してください。側面のアイコンはパートに表示され、メニューからはパートとアセンブリで開けます。アンインストールする場合は CAE を閉じて対象のプラグインフォルダーを削除します。
 

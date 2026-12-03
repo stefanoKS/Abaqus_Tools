@@ -1,41 +1,39 @@
 @echo off
-setlocal
-set "userDir=%USERPROFILE%"
-if defined HOME set "userDir=%HOME%"
-set "dest=%userDir%\abaqus_plugins\cae_model_tools"
-set "src=%~dp0cae_model_tools"
-if not exist "%src%\cae_model_tools_plugin.py" (
-    echo Extract the complete package before running install.cmd.
+setlocal EnableExtensions DisableDelayedExpansion
+set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not "%~2"=="" goto usage
+if /I "%~1"=="--local" goto local
+if not "%~1"=="" goto usage
+
+echo Downloading the latest Abaqus Tools from stefanoKS/Abaqus_Tools on GitHub...
+"%ps%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference = 'Stop';" ^
+  "$parent = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).ProviderPath;" ^
+  "$work = Join-Path $parent ('AbaqusTools-' + [guid]::NewGuid().ToString('N'));" ^
+  "try {" ^
+  "  $dir = New-Item -ItemType Directory -Path $work;" ^
+  "  $zip = Join-Path $work 'main.zip';" ^
+  "  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12;" ^
+  "  Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri 'https://codeload.github.com/stefanoKS/Abaqus_Tools/zip/refs/heads/main' -OutFile $zip;" ^
+  "  Add-Type -AssemblyName System.IO.Compression.FileSystem;" ^
+  "  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $work);" ^
+  "  & (Join-Path $work 'Abaqus_Tools-main\windows\Install-Plugins.ps1');" ^
+  "} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }" ^
+  "finally { if ($dir -and $dir.FullName -eq $work -and $dir.Parent.FullName -eq $parent.TrimEnd('\')) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force } }"
+if errorlevel 1 (
+    echo For an offline installation, extract the full package and run install.cmd --local.
     exit /b 1
 )
-set "stepSrc=%~dp0nx_step_part"
-set "stepDest=%userDir%\abaqus_plugins\nx_step_part"
-for %%F in (nx_step_part_plugin.py nx_step_import.py nx_step_frames.py step_part.png) do (
-    if not exist "%stepSrc%\%%F" (
-        echo Extract the complete package, including the nx_step_part folder, before running install.cmd.
-        exit /b 1
-    )
-)
-if not exist "%dest%\icons\" mkdir "%dest%\icons"
-if errorlevel 1 goto failed
-for %%F in (cae_model_tools_plugin.py cmt_kernel.py cmt_names.py cmt_toolbox.py cmt_results.py cmt_xlsx.py) do (
-    copy /Y "%src%\%%F" "%dest%\%%F" >nul
-    if errorlevel 1 goto failed
-)
-for %%F in (implicit_steps explicit_steps create_rp rename_rp edit_parts create_job mesh_all empty_sets empty_bcs copy_bcs clip_bcs friction_properties library_sections plot_ur export_ur) do (
-    copy /Y "%src%\icons\%%F.png" "%dest%\icons\%%F.png" >nul
-    if errorlevel 1 goto failed
-)
-if not exist "%stepDest%\" mkdir "%stepDest%"
-if errorlevel 1 goto failed
-for %%F in (nx_step_part_plugin.py nx_step_import.py nx_step_frames.py step_part.png) do (
-    copy /Y "%stepSrc%\%%F" "%stepDest%\%%F" >nul
-    if errorlevel 1 goto failed
-)
-echo Installed Import STEP Part with CSYS in "%stepDest%".
-echo Installed CAE Model Tools in "%dest%".
-echo Start a new Abaqus/CAE session and open Part, Assembly, Property, Interaction, Load, or Visualization.
 exit /b 0
-:failed
-echo Installation was incomplete. Check write access to "%userDir%\abaqus_plugins" and run install.cmd again.
-exit /b 1
+
+:local
+if not exist "%~dp0windows\Install-Plugins.ps1" (
+    echo Offline mode requires the complete extracted ZIP.
+    exit /b 1
+)
+"%ps%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0windows\Install-Plugins.ps1"
+exit /b %errorlevel%
+
+:usage
+echo Usage: install.cmd [--local]
+exit /b 2

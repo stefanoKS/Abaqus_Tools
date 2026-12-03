@@ -8,9 +8,11 @@ Hover over any of the 16 toolbox icons to read its explanation in both English a
 
 ## Install or update
 
-1. Choose **Code → Download ZIP** on GitHub and use **Extract All**. Keep both `cae_model_tools` and `nx_step_part` beside `install.cmd`.
-2. Double-click **install.cmd** to install or update both plug-ins for the current user.
+1. On Windows, save [install.cmd](https://github.com/stefanoKS/Abaqus_Tools/raw/refs/heads/main/install.cmd) to your PC. If you have an older installer, replace it with this version once.
+2. Double-click **install.cmd**. It downloads the current `main` branch from GitHub and installs both plug-ins for your Windows account. Double-click the same file for future updates. It uses Windows PowerShell and works without Git or administrator access.
 3. Start a new Abaqus/CAE session and switch to **Part**. Click the cube-and-axes side icon or choose **Plug-ins → Import STEP Part with CSYS...**. Choose a folder, click **Continue**, check the STEP files, then click **Import**. Each file becomes one part. Supplemental coordinate systems become part datum features such as `CSYS_Door`. Files without a CSYS import as geometry only.
+
+For offline installation or a specific revision, download the full ZIP on a connected machine, extract it, and run `install.cmd --local` from the extracted folder. Keep the `windows`, `cae_model_tools` and `nx_step_part` folders together.
 
 For manual installation, copy both plug-in folders into `%USERPROFILE%\abaqus_plugins\` (or `%HOME%\abaqus_plugins\` when HOME is set). To check a missing STEP icon, look for `nx_step_part\nx_step_part_plugin.py` and `step_part.png` alongside it in that location. The side icon appears in Part. The menu command is available in Part and Assembly. To uninstall, close CAE and remove the corresponding plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
 
