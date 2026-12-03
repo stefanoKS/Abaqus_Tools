@@ -2,17 +2,17 @@
 
 **English** | [日本語](README.ja.md)
 
-Fifteen toolbox buttons for Abaqus/CAE model preparation and results. The Part module includes a shortcut to **Tools → Reference Point**. The other commands are also available under **Plug-ins → Model Tools**. The Visualization tools read the open output database (ODB). Tested on Windows with Abaqus/CAE 2026.
+Sixteen toolbox buttons for Abaqus/CAE model preparation and results. The Part toolbox includes **Import STEP Part with CSYS** and a shortcut to **Tools → Reference Point**. The STEP importer also appears directly under **Plug-ins**. The other model tools are under **Plug-ins → Model Tools**. Tested on Windows with Abaqus/CAE 2026.
 
 Hover over a toolbox icon to see its name and a short explanation in the active CAE interface language. In Japanese CAE, the plug-in menu is **プラグイン → モデルツール**. The language links above switch this guide independently of CAE.
 
 ## Install or update
 
-1. On GitHub, choose **Code → Download ZIP** and use **Extract All**. Keep the `icons` folder inside `cae_model_tools`.
-2. Double-click **install.cmd** from the extracted folder. It copies the Python files and icons into the current user's Abaqus plug-in directory. Running it again updates those files.
-3. Start a **new Abaqus/CAE session**. Switch to the module listed for the command below. Hover over an icon to read its name.
+1. Choose **Code → Download ZIP** on GitHub and use **Extract All**. Keep both `cae_model_tools` and `nx_step_part` beside `install.cmd`.
+2. Double-click **install.cmd** to install or update both plug-ins for the current user.
+3. Start a new Abaqus/CAE session and switch to **Part**. Click the cube-and-axes side icon or choose **Plug-ins → Import STEP Part with CSYS...**. Choose a folder, click **Continue**, check the STEP files, then click **Import**. Each file becomes one part. Supplemental coordinate systems become part datum features such as `CSYS_Door`. Files without a CSYS import as geometry only.
 
-For manual installation, copy the entire `cae_model_tools` folder into `%USERPROFILE%\abaqus_plugins\`. If the site sets the `HOME` environment variable, use `%HOME%\abaqus_plugins\`. The registration file should be at `abaqus_plugins\cae_model_tools\cae_model_tools_plugin.py`. CAE supplies the Python runtime. To uninstall, close CAE and remove that plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
+For manual installation, copy both plug-in folders into `%USERPROFILE%\abaqus_plugins\` (or `%HOME%\abaqus_plugins\` when HOME is set). To check a missing STEP icon, look for `nx_step_part\nx_step_part_plugin.py` and `step_part.png` alongside it in that location. The side icon appears in Part. The menu command is available in Part and Assembly. To uninstall, close CAE and remove the corresponding plug-in folder. [Abaqus plug-in search locations](https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-plgregisterstored.htm)
 
 ## Open Abaqus/CAE from a folder
 
@@ -22,6 +22,7 @@ Double-click `windows/explorer-menu/install-menu.cmd` to add **Open Abaqus/CAE h
 
 | Icon | Command | Module | Action |
 | --- | --- | --- | --- |
+| ![STEP part with coordinate axes](nx_step_part/step_part.png) | Import STEP Part with CSYS | Part toolbox, Part/Assembly menu | Import checked STEP files with optional part datum coordinate systems |
 | ![I](cae_model_tools/icons/implicit_steps.png) | Generate Implicit Steps | Assembly | Create a sequence of implicit dynamics steps |
 | ![E](cae_model_tools/icons/explicit_steps.png) | Generate Explicit Steps | Assembly | Create explicit dynamics steps with a mass-scaling target |
 | ![Crosshair with plus](cae_model_tools/icons/create_rp.png) | Create Part Reference Point | Part | Start the built-in **Tools → Reference Point** command |
